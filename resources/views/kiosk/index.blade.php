@@ -7,8 +7,6 @@
     <title>Jajanan Hits - Modern Food Experience</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Chart.js CDN untuk Grafik Penjualan Harian -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -69,27 +67,33 @@
                     </div>
                 </div>
 
-                <!-- Navigation Links Center -->
+                <!-- Navigation Links Center (Tab Data Traffic Publik Dihapus) -->
                 <div class="hidden md:flex items-center space-x-1 bg-amber-50/80 p-1.5 rounded-full border border-amber-200/60 shadow-inner">
-                    <button onclick="switchTab('beranda')" id="nav-beranda" class="nav-btn px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 text-amber-700 bg-white shadow-sm">
+                    <button onclick="switchTab('beranda')" id="nav-beranda" class="nav-btn px-4 py-2 rounded-full text-xs font-semibold transition-all duration-200 text-amber-700 bg-white shadow-sm">
                         <i class="fa-solid fa-house mr-1 text-amber-500"></i> Beranda
                     </button>
-                    <button onclick="switchTab('menu')" id="nav-menu" class="nav-btn px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 text-slate-600 hover:text-amber-600">
+                    <button onclick="switchTab('menu')" id="nav-menu" class="nav-btn px-4 py-2 rounded-full text-xs font-semibold transition-all duration-200 text-slate-600 hover:text-amber-600">
                         <i class="fa-solid fa-bowl-food mr-1 text-amber-500"></i> Menu
                     </button>
-                    <button onclick="switchTab('rincian')" id="nav-rincian" class="nav-btn px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 text-slate-600 hover:text-amber-600 relative">
+                    <button onclick="switchTab('rincian')" id="nav-rincian" class="nav-btn px-4 py-2 rounded-full text-xs font-semibold transition-all duration-200 text-slate-600 hover:text-amber-600 relative">
                         <i class="fa-solid fa-receipt mr-1 text-amber-500"></i> Rincian
                         <span id="cart-badge" class="hidden absolute -top-1 -right-1 bg-amber-600 text-white text-[10px] font-extrabold w-5 h-5 rounded-full flex items-center justify-center border-2 border-white animate-pulse">0</span>
                     </button>
-                    <button onclick="switchTab('traffic')" id="nav-traffic" class="nav-btn px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 text-slate-600 hover:text-amber-600">
-                        <i class="fa-solid fa-chart-line mr-1 text-amber-500"></i> Data Traffic
-                    </button>
-                    <button onclick="switchTab('feedback')" id="nav-feedback" class="nav-btn px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 text-slate-600 hover:text-amber-600">
+                    <button onclick="switchTab('feedback')" id="nav-feedback" class="nav-btn px-4 py-2 rounded-full text-xs font-semibold transition-all duration-200 text-slate-600 hover:text-amber-600">
                         <i class="fa-solid fa-comments mr-1 text-amber-500"></i> Feedback
                     </button>
-                    <button onclick="switchTab('pengaturan')" id="nav-pengaturan" class="nav-btn px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 text-slate-600 hover:text-amber-600">
+                    <button onclick="switchTab('pengaturan')" id="nav-pengaturan" class="nav-btn px-4 py-2 rounded-full text-xs font-semibold transition-all duration-200 text-slate-600 hover:text-amber-600">
                         <i class="fa-solid fa-user-gear mr-1 text-amber-500"></i> Data Diri
                     </button>
+
+                    {{-- Tautan Khusus Admin ke Halaman Data Traffic Terpisah --}}
+                    @auth
+                        @if((auth()->user()->role ?? '') === 'admin')
+                            <a href="{{ route('admin.traffic') }}" class="px-4 py-2 rounded-full text-xs font-bold transition-all duration-200 bg-slate-900 text-amber-400 hover:bg-slate-800 shadow-sm">
+                                <i class="fa-solid fa-chart-line mr-1"></i> Admin Traffic
+                            </a>
+                        @endif
+                    @endauth
                 </div>
 
                 <!-- Auth Buttons Right / Profile Icon -->
@@ -101,7 +105,9 @@
                             </div>
                             <div class="text-left">
                                 <span class="block text-xs font-bold text-slate-800 leading-tight">{{ auth()->user()->name }}</span>
-                                <span class="block text-[10px] text-amber-600 font-semibold">Member Aktif</span>
+                                <span class="block text-[10px] text-amber-600 font-semibold">
+                                    {{ (auth()->user()->role ?? '') === 'admin' ? 'Administrator' : 'Member Aktif' }}
+                                </span>
                             </div>
                             <form action="{{ route('logout') }}" method="POST" class="inline ml-2" onsubmit="event.stopPropagation();">
                                 @csrf
@@ -134,9 +140,17 @@
             <button onclick="switchTab('beranda'); toggleMobileMenu()" class="w-full text-left px-4 py-3 rounded-xl font-medium text-amber-700 bg-amber-50">Beranda</button>
             <button onclick="switchTab('menu'); toggleMobileMenu()" class="w-full text-left px-4 py-3 rounded-xl font-medium text-slate-700 hover:bg-amber-50">Menu Makanan</button>
             <button onclick="switchTab('rincian'); toggleMobileMenu()" class="w-full text-left px-4 py-3 rounded-xl font-medium text-slate-700 hover:bg-amber-50">Rincian Pemesanan</button>
-            <button onclick="switchTab('traffic'); toggleMobileMenu()" class="w-full text-left px-4 py-3 rounded-xl font-medium text-slate-700 hover:bg-amber-50">Data Traffic</button>
             <button onclick="switchTab('feedback'); toggleMobileMenu()" class="w-full text-left px-4 py-3 rounded-xl font-medium text-slate-700 hover:bg-amber-50">Feedback & Ulasan</button>
             <button onclick="switchTab('pengaturan'); toggleMobileMenu()" class="w-full text-left px-4 py-3 rounded-xl font-medium text-slate-700 hover:bg-amber-50">Data Diri & Pengaturan</button>
+
+            @auth
+                @if((auth()->user()->role ?? '') === 'admin')
+                    <a href="{{ route('admin.traffic') }}" class="block w-full text-left px-4 py-3 rounded-xl font-bold text-amber-400 bg-slate-900">
+                        <i class="fa-solid fa-chart-line mr-2"></i> Dashboard Admin Traffic
+                    </a>
+                @endif
+            @endauth
+
             <div class="pt-4 border-t border-slate-100 flex gap-3">
                 @auth
                     <form action="{{ route('logout') }}" method="POST" class="w-full">
@@ -186,8 +200,8 @@
                         <button onclick="switchTab('menu')" class="bg-white text-amber-700 font-bold px-8 py-4 rounded-2xl shadow-xl hover:bg-amber-50 active:scale-95 transition-all duration-200 flex items-center gap-3">
                             <i class="fa-solid fa-utensils"></i> Lihat Menu Makanan
                         </button>
-                        <button onclick="switchTab('traffic')" class="bg-amber-950/50 backdrop-blur-md border border-white/30 text-white font-semibold px-6 py-4 rounded-2xl hover:bg-amber-900/70 active:scale-95 transition-all duration-200 flex items-center gap-2">
-                            <i class="fa-solid fa-chart-line"></i> Cek Data Traffic
+                        <button onclick="switchTab('feedback')" class="bg-amber-950/50 backdrop-blur-md border border-white/30 text-white font-semibold px-6 py-4 rounded-2xl hover:bg-amber-900/70 active:scale-95 transition-all duration-200 flex items-center gap-2">
+                            <i class="fa-solid fa-comments"></i> Ulasan Pelanggan
                         </button>
                     </div>
                 </div>
@@ -383,143 +397,7 @@
             </div>
         </section>
 
-        <!-- TAB 4: DATA TRAFFIC & PENJUALAN HARIAN (KOSONG / 0 DI AWAL) -->
-        <section id="tab-traffic" class="tab-content hidden space-y-8">
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-amber-200/80 pb-4">
-                <div>
-                    <h2 class="text-3xl font-extrabold text-slate-900">Data Traffic & Penjualan Harian</h2>
-                    <p class="text-slate-500 text-sm">Pantau peningkatan penjualan harian, performa menu terjual, dan riwayat pembayaran masuk secara real-time.</p>
-                </div>
-                <div class="flex items-center gap-2 bg-white px-4 py-2 rounded-2xl border border-amber-200 shadow-sm text-xs font-bold text-slate-600">
-                    <span id="traffic-status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-300"></span>
-                    <span id="traffic-status-text">Menunggu Transaksi</span>
-                </div>
-            </div>
-
-            <!-- KPI Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                <div class="bg-white p-6 rounded-3xl border border-amber-100 shadow-sm">
-                    <div class="flex justify-between items-start mb-4">
-                        <div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-lg">
-                            <i class="fa-solid fa-sack-dollar"></i>
-                        </div>
-                        <span id="kpi-sales-badge" class="inline-flex items-center gap-1 bg-slate-100 text-slate-500 text-[11px] font-extrabold px-2.5 py-1 rounded-full">
-                            0%
-                        </span>
-                    </div>
-                    <p class="text-xs font-semibold text-slate-500">Penjualan Hari Ini</p>
-                    <h3 id="kpi-today-sales" class="text-2xl font-black text-slate-900 mt-1">Rp 0</h3>
-                    <p class="text-[11px] text-slate-400 mt-1">Total omzet transaksi lunas</p>
-                </div>
-
-                <div class="bg-white p-6 rounded-3xl border border-amber-100 shadow-sm">
-                    <div class="flex justify-between items-start mb-4">
-                        <div class="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
-                            <i class="fa-solid fa-bag-shopping"></i>
-                        </div>
-                        <span class="inline-flex items-center gap-1 bg-slate-100 text-slate-500 text-[11px] font-extrabold px-2.5 py-1 rounded-full">
-                            Hari Ini
-                        </span>
-                    </div>
-                    <p class="text-xs font-semibold text-slate-500">Total Transaksi</p>
-                    <h3 id="kpi-total-orders" class="text-2xl font-black text-slate-900 mt-1">0 Order</h3>
-                    <p id="kpi-pending-orders" class="text-[11px] text-slate-400 mt-1">0 Lunas • 0 Pending</p>
-                </div>
-
-                <div class="bg-white p-6 rounded-3xl border border-amber-100 shadow-sm">
-                    <div class="flex justify-between items-start mb-4">
-                        <div class="w-11 h-11 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg">
-                            <i class="fa-solid fa-bowl-food"></i>
-                        </div>
-                        <span class="inline-flex items-center gap-1 bg-slate-100 text-slate-500 text-[11px] font-extrabold px-2.5 py-1 rounded-full">
-                            6 Menu
-                        </span>
-                    </div>
-                    <p class="text-xs font-semibold text-slate-500">Total Jajanan Terjual</p>
-                    <h3 id="kpi-total-items" class="text-2xl font-black text-slate-900 mt-1">0 Pcs</h3>
-                    <p class="text-[11px] text-slate-400 mt-1">Akumulasi porsi pesanan</p>
-                </div>
-
-                <div class="bg-white p-6 rounded-3xl border border-amber-100 shadow-sm">
-                    <div class="flex justify-between items-start mb-4">
-                        <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
-                            <i class="fa-solid fa-qrcode"></i>
-                        </div>
-                        <span class="inline-flex items-center gap-1 bg-slate-100 text-slate-500 text-[11px] font-extrabold px-2.5 py-1 rounded-full">
-                            Metode
-                        </span>
-                    </div>
-                    <p class="text-xs font-semibold text-slate-500">Metode Pembayaran Utama</p>
-                    <h3 id="kpi-top-method" class="text-2xl font-black text-slate-900 mt-1">-</h3>
-                    <p id="kpi-method-detail" class="text-[11px] text-slate-400 mt-1">Belum ada pembayaran</p>
-                </div>
-            </div>
-
-            <!-- Grafik Peningkatan Penjualan Harian & Kontribusi Menu -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <div class="lg:col-span-2 bg-white rounded-3xl p-6 border border-amber-100 shadow-sm space-y-4">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
-                        <div>
-                            <h3 class="font-bold text-slate-800 text-lg">Grafik Peningkatan Penjualan Harian</h3>
-                            <p class="text-xs text-slate-500">Grafik akan otomatis naik setiap kali transaksi selesai</p>
-                        </div>
-                        <span class="text-xs font-bold text-amber-700 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200/70">
-                            7 Hari Terakhir
-                        </span>
-                    </div>
-                    <div class="relative h-72 w-full">
-                        <canvas id="dailySalesChart"></canvas>
-                    </div>
-                </div>
-
-                <div class="bg-white rounded-3xl p-6 border border-amber-100 shadow-sm space-y-5">
-                    <div class="border-b border-slate-100 pb-4">
-                        <h3 class="font-bold text-slate-800 text-lg">Penjualan Per Menu</h3>
-                        <p class="text-xs text-slate-500">Jumlah porsi terjual berdasarkan transaksi</p>
-                    </div>
-
-                    <div id="menu-sales-progress" class="space-y-4">
-                        <!-- Rendered dynamically by JS -->
-                    </div>
-                </div>
-            </div>
-
-            <!-- Tabel Riwayat Pembayaran -->
-            <div class="bg-white rounded-3xl p-6 border border-amber-100 shadow-sm space-y-5">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                    <div>
-                        <h3 class="font-bold text-slate-800 text-lg">Riwayat Pembayaran</h3>
-                        <p class="text-xs text-slate-500">Daftar transaksi pelanggan via Midtrans QRIS, Transfer, dan Tunai</p>
-                    </div>
-                    <div class="flex flex-wrap gap-2">
-                        <button onclick="filterTransactions('ALL', this)" class="tx-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-600 text-white shadow-sm transition">Semua</button>
-                        <button onclick="filterTransactions('Lunas', this)" class="tx-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-amber-50 transition">Lunas</button>
-                        <button onclick="filterTransactions('Pending', this)" class="tx-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-amber-50 transition">Pending</button>
-                    </div>
-                </div>
-
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="border-b border-amber-100 text-[11px] font-extrabold uppercase tracking-wider text-slate-400 bg-amber-50/40">
-                                <th class="py-3.5 px-4 rounded-tl-xl">ID Order</th>
-                                <th class="py-3.5 px-4">Waktu</th>
-                                <th class="py-3.5 px-4">Pelanggan</th>
-                                <th class="py-3.5 px-4">Detail Item</th>
-                                <th class="py-3.5 px-4">Metode</th>
-                                <th class="py-3.5 px-4">Total Bayar</th>
-                                <th class="py-3.5 px-4 rounded-tr-xl text-right">Status</th>
-                            </tr>
-                        </thead>
-                        <tbody id="payment-history-body" class="divide-y divide-slate-100 text-xs">
-                            <!-- Rendered dynamically by JS -->
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </section>
-
-        <!-- TAB 5: FEEDBACK & ULASAN PELANGGAN -->
+        <!-- TAB 4: FEEDBACK & ULASAN PELANGGAN -->
         <section id="tab-feedback" class="tab-content hidden space-y-8">
             <div class="border-b border-amber-200/80 pb-4">
                 <h2 class="text-3xl font-extrabold text-slate-900">Feedback & Ulasan Pelanggan</h2>
@@ -580,7 +458,7 @@
             </div>
         </section>
 
-        <!-- TAB 6: PENGATURAN / DATA DIRI -->
+        <!-- TAB 5: PENGATURAN / DATA DIRI -->
         <section id="tab-pengaturan" class="tab-content hidden space-y-8">
             <div class="border-b border-amber-200/80 pb-4">
                 <h2 class="text-3xl font-extrabold text-slate-900">Pengaturan & Data Diri</h2>
@@ -659,29 +537,22 @@
         let orderType = 'Take Away';
         let paymentMethod = 'qris';
         let cart = [];
-        let salesChartInstance = null;
 
-        // Ambil CSRF Token secara aman dari Meta Tag
         const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
         let menuItems = [
-            { id: 1, name: 'Dimsum', price: 3500, sold: 0, image: 'https://cdn.antaranews.com/cache/1200x800/2021/11/04/Dimsum-Salmon.jpg.webp', desc: 'Dimsum lembut isi ayam & udang segar.' },
-            { id: 2, name: 'Risol', price: 3500, sold: 0, image: 'https://asset.kompas.com/crops/M9kJTmXxic3XRvCmyQ8sQ3keALc=/0x0:1920x1280/1200x800/data/photo/2021/01/04/5ff2caec5696b.jpg', desc: 'Risol ragout sayur dan ayam crispy di luar.' },
-            { id: 3, name: 'Panada Ikan', price: 3500, sold: 0, image: 'https://www.bimoli.com/images/dapuribu/resep-panada_003754396_2.jpg', desc: 'Roti goreng khas dengan isian ikan pedas manis.' },
-            { id: 4, name: 'Pastel', price: 3500, sold: 0, image: 'https://cdn1-production-images-kly.akamaized.net/OVqmGO5qnLzVZJRysGtLmibhL8Q=/1200x675/smart/filters:quality(75):strip_icc():format(jpeg)/kly-media-production/medias/2338162/original/030676300_1534997231-tupperware_dot_co_dot_id.jpg', desc: 'Gorengan renyah berbentuk setengah lingkaran berisi tumisan bihun, sayuran, dan irisan telur rebus.' },
-            { id: 5, name: 'Tahu Isi', price: 3500, sold: 0, image: 'https://asset.kompas.com/crops/r7t6Ib8XNUEVtmBZ-VQ0vHgd0fk=/0x0:698x465/1200x800/data/photo/2021/03/16/6050217084fc5.jpg', desc: 'Tahu goreng berbalut tepung renyah dengan isian tumisan sayuran (tauge, kol, wortel) atau daging cincang di dalamnya.' },
-            { id: 6, name: 'Kroket', price: 3500, sold: 0, image: 'https://www.dapurkintamani.com/wp-content/uploads/2022/01/kroket-kentang-isi-daging.webp', desc: 'Camilan kentang tumbuk lembut berbalut tepung panir renyah dengan isian ragout ayam dan sayuran yang gurih.' }
+            { id: 1, name: 'Dimsum', price: 3500, image: 'https://cdn.antaranews.com/cache/1200x800/2021/11/04/Dimsum-Salmon.jpg.webp', desc: 'Dimsum lembut isi ayam & udang segar.' },
+            { id: 2, name: 'Risol', price: 3500, image: 'https://asset.kompas.com/crops/M9kJTmXxic3XRvCmyQ8sQ3keALc=/0x0:1920x1280/1200x800/data/photo/2021/01/04/5ff2caec5696b.jpg', desc: 'Risol ragout sayur dan ayam crispy di luar.' },
+            { id: 3, name: 'Panada Ikan', price: 3500, image: 'https://www.bimoli.com/images/dapuribu/resep-panada_003754396_2.jpg', desc: 'Roti goreng khas dengan isian ikan pedas manis.' },
+            { id: 4, name: 'Pastel', price: 3500, image: 'https://cdn1-production-images-kly.akamaized.net/OVqmGO5qnLzVZJRysGtLmibhL8Q=/1200x675/smart/filters:quality(75):strip_icc():format(jpeg)/kly-media-production/medias/2338162/original/030676300_1534997231-tupperware_dot_co_dot_id.jpg', desc: 'Gorengan renyah berbentuk setengah lingkaran berisi tumisan bihun, sayuran, dan irisan telur rebus.' },
+            { id: 5, name: 'Tahu Isi', price: 3500, image: 'https://asset.kompas.com/crops/r7t6Ib8XNUEVtmBZ-VQ0vHgd0fk=/0x0:698x465/1200x800/data/photo/2021/03/16/6050217084fc5.jpg', desc: 'Tahu goreng berbalut tepung renyah dengan isian tumisan sayuran (tauge, kol, wortel) atau daging cincang di dalamnya.' },
+            { id: 6, name: 'Kroket', price: 3500, image: 'https://www.dapurkintamani.com/wp-content/uploads/2022/01/kroket-kentang-isi-daging.webp', desc: 'Camilan kentang tumbuk lembut berbalut tepung panir renyah dengan isian ragout ayam dan sayuran yang gurih.' }
         ];
 
         let feedbacks = [
             { name: 'Siti Rahma', rating: 5, comment: 'Dimsumnya juara banget! Hangat dan sausnya pas.', date: '12 Nov 2026' },
             { name: 'Budi Santoso', rating: 5, comment: 'Pelayanan cepat dan ramah. Recommended buat nongkrong.', date: '10 Nov 2026' }
         ];
-
-        // Data Traffic & Riwayat Pembayaran (Kosong di awal)
-        let paymentHistory = [];
-        let dailySalesLabels = ['11 Nov', '12 Nov', '13 Nov', '14 Nov', '15 Nov', '16 Nov', '17 Nov'];
-        let dailySalesValues = [0, 0, 0, 0, 0, 0, 0];
 
         // Sistem Floating Toast Interaktif
         function showToast(message, type = 'success') {
@@ -705,23 +576,19 @@
         // Navigasi Tab
         function switchTab(tabId) {
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+            const targetTab = document.getElementById(`tab-${tabId}`);
+            if (targetTab) targetTab.classList.remove('hidden');
 
             document.querySelectorAll('.nav-btn').forEach(btn => {
                 btn.classList.remove('text-amber-700', 'bg-white', 'shadow-sm');
                 btn.classList.add('text-slate-600');
             });
             const activeNav = document.getElementById(`nav-${tabId}`);
-            if(activeNav) {
+            if (activeNav) {
                 activeNav.classList.remove('text-slate-600');
                 activeNav.classList.add('text-amber-700', 'bg-white', 'shadow-sm');
             }
             currentTab = tabId;
-
-            if (tabId === 'traffic') {
-                updateTrafficDashboard();
-            }
-
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
@@ -730,226 +597,12 @@
             menu.classList.toggle('hidden');
         }
 
-        // Update Seluruh Tampilan Data Traffic
-        function updateTrafficDashboard() {
-            const lunasTx = paymentHistory.filter(tx => tx.status === 'Lunas');
-            const pendingTx = paymentHistory.filter(tx => tx.status === 'Pending');
-            const totalOmzet = lunasTx.reduce((sum, tx) => sum + tx.total, 0);
-            const totalPorsi = menuItems.reduce((sum, m) => sum + m.sold, 0);
-
-            const dot = document.getElementById('traffic-status-dot');
-            const statusText = document.getElementById('traffic-status-text');
-            if (paymentHistory.length > 0) {
-                dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping";
-                statusText.innerText = "Transaksi Aktif";
-            } else {
-                dot.className = "w-2.5 h-2.5 rounded-full bg-slate-300";
-                statusText.innerText = "Menunggu Transaksi";
-            }
-
-            document.getElementById('kpi-today-sales').innerText = `Rp ${totalOmzet.toLocaleString('id-ID')}`;
-            const salesBadge = document.getElementById('kpi-sales-badge');
-            if (totalOmzet > 0) {
-                salesBadge.className = "inline-flex items-center gap-1 bg-emerald-50 text-emerald-600 text-[11px] font-extrabold px-2.5 py-1 rounded-full";
-                salesBadge.innerHTML = `<i class="fa-solid fa-arrow-trend-up"></i> Aktif`;
-            }
-
-            document.getElementById('kpi-total-orders').innerText = `${paymentHistory.length} Order`;
-            document.getElementById('kpi-pending-orders').innerText = `${lunasTx.length} Lunas • ${pendingTx.length} Pending`;
-            document.getElementById('kpi-total-items').innerText = `${totalPorsi} Pcs`;
-
-            if (paymentHistory.length === 0) {
-                document.getElementById('kpi-top-method').innerText = '-';
-                document.getElementById('kpi-method-detail').innerText = 'Belum ada pembayaran';
-            } else {
-                const counts = {};
-                paymentHistory.forEach(tx => counts[tx.method] = (counts[tx.method] || 0) + 1);
-                const topMethod = Object.keys(counts).reduce((a, b) => counts[a] > counts[b] ? a : b);
-                const pct = Math.round((counts[topMethod] / paymentHistory.length) * 100);
-                document.getElementById('kpi-top-method').innerText = `${pct}% ${topMethod}`;
-                document.getElementById('kpi-method-detail').innerText = `${counts[topMethod]} dari ${paymentHistory.length} transaksi`;
-            }
-
-            const progressContainer = document.getElementById('menu-sales-progress');
-            if (progressContainer) {
-                progressContainer.innerHTML = menuItems.map(item => {
-                    const pct = totalPorsi > 0 ? Math.round((item.sold / totalPorsi) * 100) : 0;
-                    return `
-                        <div class="space-y-1.5">
-                            <div class="flex justify-between text-xs font-bold">
-                                <span class="text-slate-700">${item.name}</span>
-                                <span class="text-amber-600">${item.sold} pcs (${pct}%)</span>
-                            </div>
-                            <div class="w-full bg-amber-100/70 rounded-full h-2.5 overflow-hidden">
-                                <div class="bg-amber-500 h-2.5 rounded-full transition-all duration-500" style="width: ${pct}%"></div>
-                            </div>
-                        </div>
-                    `;
-                }).join('');
-            }
-
-            renderSalesChart();
-            renderPaymentHistory('ALL');
-        }
-
-        // Render Chart Penjualan Harian
-        function renderSalesChart() {
-            const ctx = document.getElementById('dailySalesChart');
-            if (!ctx) return;
-
-            if (salesChartInstance) {
-                salesChartInstance.destroy();
-            }
-
-            salesChartInstance = new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: dailySalesLabels,
-                    datasets: [{
-                        label: 'Omzet Harian (Rp)',
-                        data: dailySalesValues,
-                        borderColor: '#d97706',
-                        backgroundColor: 'rgba(245, 158, 11, 0.15)',
-                        borderWidth: 3,
-                        pointBackgroundColor: '#ffffff',
-                        pointBorderColor: '#d97706',
-                        pointBorderWidth: 2.5,
-                        pointRadius: 5,
-                        pointHoverRadius: 7,
-                        fill: true,
-                        tension: 0.35
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            backgroundColor: '#1e293b',
-                            padding: 12,
-                            cornerRadius: 12,
-                            callbacks: {
-                                label: function(context) {
-                                    return ' Pendapatan: Rp ' + context.parsed.y.toLocaleString('id-ID');
-                                }
-                            }
-                        }
-                    },
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            suggestedMax: 50000,
-                            grid: { color: '#fef3c7' },
-                            ticks: {
-                                font: { size: 11, family: 'Inter' },
-                                callback: function(value) {
-                                    return 'Rp ' + value.toLocaleString('id-ID');
-                                }
-                            }
-                        },
-                        x: {
-                            grid: { display: false },
-                            ticks: { font: { size: 11, family: 'Inter', weight: '600' } }
-                        }
-                    }
-                }
-            });
-        }
-
-        // Render Tabel Riwayat Pembayaran
-        function renderPaymentHistory(filterStatus = 'ALL') {
-            const tbody = document.getElementById('payment-history-body');
-            if (!tbody) return;
-
-            const filtered = filterStatus === 'ALL'
-                ? paymentHistory
-                : paymentHistory.filter(tx => tx.status === filterStatus);
-
-            if (filtered.length === 0) {
-                tbody.innerHTML = `
-                    <tr>
-                        <td colspan="7" class="py-12 text-center text-slate-400">
-                            <i class="fa-solid fa-receipt text-4xl text-amber-200 mb-2 block"></i>
-                            <p class="font-semibold text-slate-500">Belum ada riwayat pembayaran</p>
-                            <p class="text-[11px] mt-1">Data transaksi akan muncul otomatis setelah pelanggan melakukan pemesanan.</p>
-                            <button onclick="switchTab('menu')" class="mt-4 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition shadow-sm">
-                                Mulai Pesan Menu
-                            </button>
-                        </td>
-                    </tr>
-                `;
-                return;
-            }
-
-            tbody.innerHTML = filtered.map(tx => {
-                const statusBadge = tx.status === 'Lunas'
-                    ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-circle-check"></i> Lunas</span>`
-                    : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200"><i class="fa-solid fa-clock"></i> Pending</span>`;
-
-                const methodIcon = tx.method === 'QRIS'
-                    ? `<i class="fa-solid fa-qrcode text-amber-600 mr-1"></i>`
-                    : (tx.method === 'Transfer'
-                        ? `<i class="fa-solid fa-building-columns text-blue-600 mr-1"></i>`
-                        : `<i class="fa-solid fa-money-bill-wave text-emerald-600 mr-1"></i>`);
-
-                return `
-                    <tr class="hover:bg-amber-50/40 transition">
-                        <td class="py-3.5 px-4 font-bold text-slate-800 whitespace-nowrap">${tx.id}</td>
-                        <td class="py-3.5 px-4 text-slate-500 whitespace-nowrap">${tx.time}</td>
-                        <td class="py-3.5 px-4 font-semibold text-slate-700 whitespace-nowrap">${tx.customer}</td>
-                        <td class="py-3.5 px-4 text-slate-600">${tx.items}</td>
-                        <td class="py-3.5 px-4 font-semibold text-slate-700 whitespace-nowrap">${methodIcon}${tx.method}</td>
-                        <td class="py-3.5 px-4 font-black text-amber-600 whitespace-nowrap">Rp ${tx.total.toLocaleString('id-ID')}</td>
-                        <td class="py-3.5 px-4 text-right whitespace-nowrap">${statusBadge}</td>
-                    </tr>
-                `;
-            }).join('');
-        }
-
-        function filterTransactions(status, btnEl) {
-            document.querySelectorAll('.tx-filter-btn').forEach(btn => {
-                btn.className = "tx-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-amber-50 transition";
-            });
-            if (btnEl) {
-                btnEl.className = "tx-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-600 text-white shadow-sm transition";
-            }
-            renderPaymentHistory(status);
-        }
-
-        // Mencatat transaksi baru ke Data Traffic saat order berhasil
-        function recordNewTransaction(methodLabel, totalAmount, status = 'Lunas') {
-            const customerName = document.getElementById('prof-nama')?.value || 'Pelanggan';
-            const itemSummary = cart.map(c => `${c.name} (${c.qty}x)`).join(', ');
-            const orderNum = String(paymentHistory.length + 1).padStart(3, '0');
-            const now = new Date();
-            const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
-
-            paymentHistory.unshift({
-                id: `JH-20261117-${orderNum}`,
-                time: `Hari ini, ${timeStr}`,
-                customer: customerName,
-                items: itemSummary,
-                method: methodLabel,
-                total: totalAmount,
-                status: status
-            });
-
-            if (status === 'Lunas') {
-                dailySalesValues[dailySalesValues.length - 1] += totalAmount;
-                cart.forEach(c => {
-                    const targetMenu = menuItems.find(m => m.id === c.id);
-                    if (targetMenu) targetMenu.sold += c.qty;
-                });
-            }
-        }
-
         // Render Menu & Filter Interaktif
         function renderMenu(itemsToRender = menuItems) {
             const grid = document.getElementById('menu-grid');
-            if(!grid) return;
+            if (!grid) return;
 
-            if(itemsToRender.length === 0) {
+            if (itemsToRender.length === 0) {
                 grid.innerHTML = `<div class="col-span-full py-12 text-center text-slate-400"><i class="fa-solid fa-face-frown text-4xl mb-2 text-amber-300"></i><p>Menu tidak ditemukan.</p></div>`;
                 return;
             }
@@ -989,14 +642,14 @@
             const btnTake = document.getElementById('btn-takeaway');
             const badge = document.getElementById('order-type-badge');
 
-            if(type === 'Dine In') {
+            if (type === 'Dine In') {
                 btnDine.className = "px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-amber-600 text-white shadow-md";
                 btnTake.className = "px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 text-slate-600 hover:text-amber-700";
             } else {
                 btnTake.className = "px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-amber-600 text-white shadow-md";
                 btnDine.className = "px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 text-slate-600 hover:text-amber-700";
             }
-            if(badge) badge.innerText = `Tipe: ${type}`;
+            if (badge) badge.innerText = `Tipe: ${type}`;
             showToast(`Tipe pesanan diubah ke: ${type}`);
         }
 
@@ -1004,7 +657,7 @@
         function addToCart(id) {
             const item = menuItems.find(m => m.id === id);
             const existing = cart.find(c => c.id === id);
-            if(existing) {
+            if (existing) {
                 existing.qty += 1;
             } else {
                 cart.push({ ...item, qty: 1 });
@@ -1015,9 +668,9 @@
 
         function updateQty(id, change) {
             const item = cart.find(c => c.id === id);
-            if(item) {
+            if (item) {
                 item.qty += change;
-                if(item.qty <= 0) {
+                if (item.qty <= 0) {
                     cart = cart.filter(c => c.id !== id);
                     showToast(`Item dihapus dari keranjang.`, 'error');
                 }
@@ -1031,8 +684,8 @@
             const badge = document.getElementById('cart-badge');
 
             let totalQty = cart.reduce((sum, i) => sum + i.qty, 0);
-            if(badge) {
-                if(totalQty > 0) {
+            if (badge) {
+                if (totalQty > 0) {
                     badge.innerText = totalQty;
                     badge.classList.remove('hidden');
                 } else {
@@ -1040,16 +693,16 @@
                 }
             }
 
-            if(cart.length === 0) {
-                if(container) container.innerHTML = '';
-                if(emptyMsg) emptyMsg.classList.remove('hidden');
+            if (cart.length === 0) {
+                if (container) container.innerHTML = '';
+                if (emptyMsg) emptyMsg.classList.remove('hidden');
                 document.getElementById('subtotal-val').innerText = 'Rp 0';
                 document.getElementById('total-val').innerText = 'Rp 0';
                 return;
             }
 
-            if(emptyMsg) emptyMsg.classList.add('hidden');
-            if(container) {
+            if (emptyMsg) emptyMsg.classList.add('hidden');
+            if (container) {
                 container.innerHTML = cart.map(item => `
                     <div class="flex items-center justify-between p-4 rounded-2xl bg-amber-50/50 border border-amber-100 hover:bg-amber-50 transition">
                         <div class="flex items-center gap-3">
@@ -1081,16 +734,16 @@
                 btn.className = "pay-btn p-3 rounded-2xl border border-slate-200 text-center flex flex-col items-center gap-1 hover:border-amber-300 transition-all";
                 let icon = btn.querySelector('i');
                 let text = btn.querySelector('span');
-                if(icon) icon.className = icon.className.replace('text-amber-600', 'text-slate-500');
-                if(text) text.className = "text-[11px] font-bold text-slate-700";
+                if (icon) icon.className = icon.className.replace('text-amber-600', 'text-slate-500');
+                if (text) text.className = "text-[11px] font-bold text-slate-700";
             });
             const active = document.getElementById(`pay-${method}`);
-            if(active) {
+            if (active) {
                 active.className = "pay-btn p-3 rounded-2xl border-2 border-amber-500 bg-amber-50 text-center flex flex-col items-center gap-1 shadow-sm";
                 let icon = active.querySelector('i');
                 let text = active.querySelector('span');
-                if(icon) icon.className = icon.className.replace('text-slate-500', 'text-amber-600');
-                if(text) text.className = "text-[11px] font-bold text-amber-800";
+                if (icon) icon.className = icon.className.replace('text-slate-500', 'text-amber-600');
+                if (text) text.className = "text-[11px] font-bold text-amber-800";
             }
         }
 
@@ -1106,11 +759,10 @@
             let totalBayar = subtotal + 2000;
 
             if (paymentMethod === 'cash') {
-                recordNewTransaction('Tunai', totalBayar, 'Lunas');
-                showToast(`Pesanan (${orderType} - Tunai) berhasil diproses!`);
+                showToast(`Pesanan (${orderType} - Tunai) berhasil diproses! Silakan bayar di kasir.`);
                 cart = [];
                 updateCartUI();
-                switchTab('traffic');
+                switchTab('beranda');
                 return;
             }
 
@@ -1137,14 +789,12 @@
                 if (data.token) {
                     window.snap.pay(data.token, {
                         onSuccess: function(result) {
-                            recordNewTransaction(paymentMethod.toUpperCase(), totalBayar, 'Lunas');
                             showToast(`Pembayaran Lunas! Pesanan (${orderType}) sedang disiapkan.`);
                             cart = [];
                             updateCartUI();
-                            switchTab('traffic');
+                            switchTab('beranda');
                         },
                         onPending: function(result) {
-                            recordNewTransaction(paymentMethod.toUpperCase(), totalBayar, 'Pending');
                             showToast('Menunggu pembayaran diselesaikan...');
                         },
                         onError: function(result) {
@@ -1167,9 +817,9 @@
         // Feedback & Ulasan
         function setRating(score) {
             document.getElementById('fb-rating').value = score;
-            for(let i=1; i<=5; i++) {
+            for (let i = 1; i <= 5; i++) {
                 let star = document.getElementById(`star-${i}`);
-                if(i <= score) {
+                if (i <= score) {
                     star.classList.remove('text-slate-300');
                     star.classList.add('text-amber-400');
                 } else {
@@ -1182,8 +832,8 @@
         function renderFeedbacks() {
             const container = document.getElementById('feedback-list-container');
             const count = document.getElementById('fb-count');
-            if(!container) return;
-            if(count) count.innerText = `${feedbacks.length} Ulasan`;
+            if (!container) return;
+            if (count) count.innerText = `${feedbacks.length} Ulasan`;
 
             container.innerHTML = feedbacks.map(f => `
                 <div class="bg-white p-6 rounded-2xl border border-amber-100 shadow-sm space-y-2 hover:shadow transition">
@@ -1291,7 +941,6 @@
             document.getElementById('authModal').classList.add('hidden');
         }
 
-        // Handler Kirim OTP & Munculkan Form Input OTP
         async function handleSendOtp(e) {
             e.preventDefault();
             const name = document.getElementById('reg-name').value;
@@ -1325,12 +974,11 @@
                 } else {
                     showToast(data.message || 'Terjadi kesalahan saat mengirim OTP.', 'error');
                 }
-            } catch(err) {
+            } catch (err) {
                 showToast('Gagal menghubungi server.', 'error');
             }
         }
 
-        // Handler Verifikasi Kode OTP
         async function handleVerifyOtp(e) {
             e.preventDefault();
             const otp = document.getElementById('otp-code').value;
@@ -1353,7 +1001,7 @@
                 } else {
                     showToast(data.message || 'Kode OTP salah atau kadaluarsa.', 'error');
                 }
-            } catch(err) {
+            } catch (err) {
                 showToast('Terjadi kesalahan sistem.', 'error');
             }
         }
@@ -1363,9 +1011,7 @@
             renderMenu();
             renderFeedbacks();
             updateCartUI();
-            updateTrafficDashboard();
 
-            // Tangkap pesan sukses atau error dari Laravel (termasuk callback Google OAuth)
             @if(session('success'))
                 showToast("{{ session('success') }}", 'success');
             @endif
