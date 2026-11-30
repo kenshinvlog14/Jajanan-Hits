@@ -10,10 +10,6 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
-<<<<<<< HEAD
-    ->withMiddleware(function (Middleware $middleware) {
-        //
-=======
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
 
@@ -23,9 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin/login',
             'auth/google/*',
             'order/cash',
-            'doku/*',
+            'midtrans/*',
         ]);
->>>>>>> 299d570 (Migrasi payment gateway ke Midtrans Production)
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //
