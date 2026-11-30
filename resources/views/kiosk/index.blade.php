@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="id" class="scroll-smooth">
 <head>
     <meta charset="UTF-8">
@@ -31,9 +31,22 @@
     </script>
     <!-- FontAwesome & Google Fonts -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <!-- Midtrans Snap Production -->
+    @php
+        $midtransClientKey = str_replace(
+            'Mid-client Mid-client-',
+            'Mid-client-',
+            trim((string) (config('services.midtrans.client_key') ?: env('MIDTRANS_CLIENT_KEY', 'Mid-client-egIB3_nEK2kLwfT-')), " \t\n\r\0\x0B\"'")
+        );
+        $midtransIsProd = filter_var(config('services.midtrans.is_production') ?? env('MIDTRANS_IS_PRODUCTION', true), FILTER_VALIDATE_BOOLEAN);
+        $midtransSnapJs = $midtransIsProd ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js';
+    @endphp
+    <script src="{{ $midtransSnapJs }}" data-client-key="{{ $midtransClientKey }}"></script>
+
     <style>
-        body { font-family: 'Inter', sans-serif; }
+        body { font-family: 'Inter', sans-serif; background-color: #FFFDF7; }
         .hero-gradient {
             background: radial-gradient(circle at top right, rgba(251, 191, 36, 0.15), transparent 50%),
                         radial-gradient(circle at bottom left, rgba(217, 119, 6, 0.1), transparent 50%);
@@ -45,7 +58,7 @@
         .animate-slide-in { animation: slideIn 0.3s ease-out forwards; }
     </style>
 </head>
-<body class="bg-amber-50/40 text-slate-800 min-h-screen flex flex-col justify-between hero-gradient selection:bg-amber-500 selection:text-white">
+<body class="bg-[#FFFDF7] text-slate-800 min-h-screen flex flex-col justify-between hero-gradient selection:bg-amber-500 selection:text-white">
 
     <!-- ================= FLOATING TOAST NOTIFICATION ================= -->
     <div id="toast-container" class="fixed bottom-6 right-6 z-50 space-y-3 pointer-events-none"></div>
@@ -67,7 +80,7 @@
                     </div>
                 </div>
 
-                <!-- Navigation Links Center (Tab Data Traffic Publik Dihapus) -->
+                <!-- Navigation Links Center -->
                 <div class="hidden md:flex items-center space-x-1 bg-amber-50/80 p-1.5 rounded-full border border-amber-200/60 shadow-inner">
                     <button onclick="switchTab('beranda')" id="nav-beranda" class="nav-btn px-4 py-2 rounded-full text-xs font-semibold transition-all duration-200 text-amber-700 bg-white shadow-sm">
                         <i class="fa-solid fa-house mr-1 text-amber-500"></i> Beranda
@@ -97,7 +110,7 @@
                 </div>
 
                 <!-- Auth Buttons Right / Profile Icon -->
-                <div class="hidden sm:flex items-center space-x-3">
+                <div class="hidden sm:flex items-center space-x-2.5">
                     @auth
                         <div onclick="switchTab('pengaturan')" class="flex items-center gap-3 bg-amber-50 border border-amber-200 px-4 py-2 rounded-full shadow-sm cursor-pointer hover:bg-amber-100 transition">
                             <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-600 to-amber-400 flex items-center justify-center text-white font-bold text-xs shadow">
@@ -117,6 +130,9 @@
                             </form>
                         </div>
                     @else
+                        <button onclick="openModal('adminLoginModal')" title="Portal Admin" class="px-4 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-xs shadow-sm active:scale-95 transition-all duration-200 flex items-center gap-1.5">
+                            <i class="fa-solid fa-shield-halved"></i> Admin
+                        </button>
                         <button onclick="openModal('loginModal')" class="px-5 py-2.5 rounded-full border-2 border-amber-500 text-amber-600 font-bold text-sm hover:bg-amber-50 active:scale-95 transition-all duration-200">
                             Masuk
                         </button>
@@ -151,15 +167,20 @@
                 @endif
             @endauth
 
-            <div class="pt-4 border-t border-slate-100 flex gap-3">
+            <div class="pt-4 border-t border-slate-100 space-y-2">
                 @auth
                     <form action="{{ route('logout') }}" method="POST" class="w-full">
                         @csrf
                         <button type="submit" class="w-full py-2.5 text-center font-bold text-white bg-red-500 rounded-xl">Keluar</button>
                     </form>
                 @else
-                    <button onclick="openModal('loginModal'); toggleMobileMenu()" class="w-1/2 py-2.5 text-center font-bold text-amber-600 border border-amber-500 rounded-xl">Masuk</button>
-                    <button onclick="openModal('signupModal'); toggleMobileMenu()" class="w-1/2 py-2.5 text-center font-bold text-white bg-amber-500 rounded-xl">Daftar</button>
+                    <div class="flex gap-3">
+                        <button onclick="openModal('loginModal'); toggleMobileMenu()" class="w-1/2 py-2.5 text-center font-bold text-amber-600 border border-amber-500 rounded-xl">Masuk</button>
+                        <button onclick="openModal('signupModal'); toggleMobileMenu()" class="w-1/2 py-2.5 text-center font-bold text-white bg-amber-500 rounded-xl">Daftar</button>
+                    </div>
+                    <button onclick="openModal('adminLoginModal'); toggleMobileMenu()" class="w-full py-2.5 text-center font-bold text-amber-400 bg-slate-900 rounded-xl text-xs">
+                        <i class="fa-solid fa-shield-halved mr-1"></i> Masuk sebagai Admin
+                    </button>
                 @endauth
             </div>
         </div>
@@ -298,14 +319,12 @@
                     <p class="text-slate-500 text-sm">Pilih makanan favorit Anda dan tentukan opsi tipe pemesanan di bawah.</p>
                 </div>
                 <div class="flex flex-col sm:flex-row items-center gap-3">
-                    <!-- Search Input Interaktif -->
                     <div class="relative w-full sm:w-64">
                         <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
                             <i class="fa-solid fa-search"></i>
                         </span>
                         <input type="text" id="menu-search" oninput="filterMenu()" placeholder="Cari menu lezat..." class="w-full pl-10 pr-4 py-2.5 bg-white rounded-xl border border-amber-200 focus:outline-none focus:border-amber-500 text-xs shadow-sm">
                     </div>
-                    <!-- Opsi Pemesanan (Default Take Away) -->
                     <div class="bg-amber-100/70 p-1.5 rounded-2xl border border-amber-200 flex items-center">
                         <button id="btn-dinein" onclick="setOrderType('Dine In')" class="px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 text-slate-600 hover:text-amber-700">
                             <i class="fa-solid fa-utensils mr-1"></i> Dine In
@@ -317,10 +336,7 @@
                 </div>
             </div>
 
-            <!-- Grid Menu Makanan -->
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8" id="menu-grid">
-                <!-- Javascript will render items dynamically -->
-            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8" id="menu-grid"></div>
         </section>
 
         <!-- TAB 3: RINCIAN PEMESANAN & PEMBAYARAN -->
@@ -340,9 +356,7 @@
                             </span>
                         </div>
 
-                        <div id="cart-items-container" class="space-y-4">
-                            <!-- Items added dynamically -->
-                        </div>
+                        <div id="cart-items-container" class="space-y-4"></div>
 
                         <div id="empty-cart-msg" class="py-12 text-center text-slate-400">
                             <i class="fa-solid fa-basket-shopping text-5xl text-amber-200 mb-3 animate-bounce"></i>
@@ -372,7 +386,7 @@
                         </div>
 
                         <div class="space-y-3 pt-2">
-                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Metode Pembayaran</label>
+                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Metode Pembayaran (Midtrans)</label>
                             <div class="grid grid-cols-3 gap-2">
                                 <button onclick="setPaymentMethod('qris')" id="pay-qris" class="pay-btn p-3 rounded-2xl border-2 border-amber-500 bg-amber-50 text-center flex flex-col items-center gap-1 transition-all">
                                     <i class="fa-solid fa-qrcode text-lg text-amber-600"></i>
@@ -451,9 +465,7 @@
                         <span class="text-xs bg-amber-100 text-amber-800 font-bold px-3 py-1 rounded-full" id="fb-count">2 Ulasan</span>
                     </div>
 
-                    <div id="feedback-list-container" class="space-y-4">
-                        <!-- Rendered by JS -->
-                    </div>
+                    <div id="feedback-list-container" class="space-y-4"></div>
                 </div>
             </div>
         </section>
@@ -515,21 +527,15 @@
         </div>
     </footer>
 
-    <!-- ================= MODAL AUTH (LOGIN & SIGNUP DENGAN GOOGLE & OTP) ================= -->
-    <div id="authModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 transition-opacity">
-        <div class="bg-white rounded-3xl max-w-md w-full p-8 relative shadow-2xl space-y-6 transform transition-transform scale-100">
-            <button onclick="closeModal()" class="absolute top-6 right-6 text-slate-400 hover:text-slate-600 text-lg transition">
+    <!-- ================= MODAL AUTH ================= -->
+    <div id="authModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 transition-opacity">
+        <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden relative shadow-2xl transform transition-transform scale-100 border border-amber-100">
+            <button onclick="closeModal()" class="absolute top-5 right-5 z-20 w-8 h-8 rounded-full bg-slate-100/80 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-sm transition">
                 <i class="fa-solid fa-xmark"></i>
             </button>
-            <div id="modal-content-container">
-                <!-- Dynamic Form Content -->
-            </div>
+            <div id="modal-content-container"></div>
         </div>
     </div>
-
-    <!-- ================= MIDTRANS SNAP SDK ================= -->
-    <script src="{{ filter_var(env('MIDTRANS_IS_PRODUCTION', false), FILTER_VALIDATE_BOOLEAN) ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js' }}"
-            data-client-key="{{ env('MIDTRANS_CLIENT_KEY') }}"></script>
 
     <!-- ================= JAVASCRIPT LOGIC ================= -->
     <script>
@@ -554,7 +560,6 @@
             { name: 'Budi Santoso', rating: 5, comment: 'Pelayanan cepat dan ramah. Recommended buat nongkrong.', date: '10 Nov 2026' }
         ];
 
-        // Sistem Floating Toast Interaktif
         function showToast(message, type = 'success') {
             const container = document.getElementById('toast-container');
             const toast = document.createElement('div');
@@ -573,7 +578,6 @@
             }, 3500);
         }
 
-        // Navigasi Tab
         function switchTab(tabId) {
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             const targetTab = document.getElementById(`tab-${tabId}`);
@@ -597,7 +601,6 @@
             menu.classList.toggle('hidden');
         }
 
-        // Render Menu & Filter Interaktif
         function renderMenu(itemsToRender = menuItems) {
             const grid = document.getElementById('menu-grid');
             if (!grid) return;
@@ -635,7 +638,6 @@
             renderMenu(filtered);
         }
 
-        // Tipe Pesanan (Dine In / Take Away)
         function setOrderType(type) {
             orderType = type;
             const btnDine = document.getElementById('btn-dinein');
@@ -653,7 +655,6 @@
             showToast(`Tipe pesanan diubah ke: ${type}`);
         }
 
-        // Manajemen Keranjang (Cart)
         function addToCart(id) {
             const item = menuItems.find(m => m.id === id);
             const existing = cart.find(c => c.id === id);
@@ -727,7 +728,6 @@
             document.getElementById('total-val').innerText = `Rp ${(subtotal + service).toLocaleString('id-ID')}`;
         }
 
-        // Metode Pembayaran
         function setPaymentMethod(method) {
             paymentMethod = method;
             document.querySelectorAll('.pay-btn').forEach(btn => {
@@ -747,7 +747,6 @@
             }
         }
 
-        // Proses Order & Pembayaran Midtrans
         async function processOrder() {
             if (cart.length === 0) {
                 showToast('Keranjang belanja Anda masih kosong!', 'error');
@@ -759,17 +758,40 @@
             let totalBayar = subtotal + 2000;
 
             if (paymentMethod === 'cash') {
-                showToast(`Pesanan (${orderType} - Tunai) berhasil diproses! Silakan bayar di kasir.`);
-                cart = [];
-                updateCartUI();
-                switchTab('beranda');
+                try {
+                    const res = await fetch('/order/cash', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': getCsrfToken()
+                        },
+                        body: JSON.stringify({
+                            total: totalBayar,
+                            order_type: orderType,
+                            items: cart
+                        })
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.status === 'success') {
+                        showToast(`Pesanan (${orderType} - Tunai) berhasil dicatat! Kode: ${data.order_code}`);
+                        cart = [];
+                        updateCartUI();
+                        switchTab('beranda');
+                    } else {
+                        showToast('Gagal menyimpan pesanan tunai.', 'error');
+                    }
+                } catch (err) {
+                    showToast('Gagal terhubung ke server.', 'error');
+                }
                 return;
             }
 
-            showToast('Menyiapkan pembayaran Midtrans...');
+            // Pembayaran QRIS / Transfer via Midtrans Production
+            showToast('Menghubungkan ke Midtrans Payment...');
 
             try {
-                const res = await fetch('/midtrans/token', {
+                const res = await fetch('/midtrans/checkout', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -786,35 +808,41 @@
 
                 const data = await res.json();
 
-                if (data.token) {
-                    window.snap.pay(data.token, {
-                        onSuccess: function(result) {
-                            showToast(`Pembayaran Lunas! Pesanan (${orderType}) sedang disiapkan.`);
-                            cart = [];
-                            updateCartUI();
-                            switchTab('beranda');
-                        },
-                        onPending: function(result) {
-                            showToast('Menunggu pembayaran diselesaikan...');
-                        },
-                        onError: function(result) {
-                            showToast('Pembayaran gagal, silakan coba lagi.', 'error');
-                        },
-                        onClose: function() {
-                            showToast('Jendela pembayaran ditutup.', 'error');
-                        }
-                    });
+                if (res.ok && data.status === 'success' && data.snap_token) {
+                    if (typeof window.snap !== 'undefined') {
+                        window.snap.pay(data.snap_token, {
+                            onSuccess: function (result) {
+                                showToast(`Pembayaran Midtrans berhasil! Kode: ${data.order_code}`);
+                                cart = [];
+                                updateCartUI();
+                                window.location.href = `/?payment_success=${encodeURIComponent(data.order_code)}`;
+                            },
+                            onPending: function (result) {
+                                showToast(`Menunggu pembayaran QRIS selesai. Kode: ${data.order_code}`);
+                            },
+                            onError: function (result) {
+                                console.error('Midtrans Snap Error:', result);
+                                showToast('Pembayaran gagal diproses. Silakan coba lagi.', 'error');
+                            },
+                            onClose: function () {
+                                showToast('Jendela pembayaran Midtrans ditutup.', 'error');
+                            }
+                        });
+                    } else if (data.redirect_url) {
+                        window.location.href = data.redirect_url;
+                    } else {
+                        showToast('Script Midtrans Snap belum termuat. Silakan refresh halaman.', 'error');
+                    }
                 } else {
                     console.error('Midtrans response:', data);
-                    showToast(data.error_messages ? data.error_messages[0] : 'Gagal membuat transaksi Midtrans.', 'error');
+                    showToast(data.message || 'Gagal membuat transaksi Midtrans.', 'error');
                 }
             } catch (err) {
                 console.error(err);
-                showToast('Gagal terhubung ke server pembayaran.', 'error');
+                showToast('Gagal terhubung ke server pembayaran Midtrans.', 'error');
             }
         }
 
-        // Feedback & Ulasan
         function setRating(score) {
             document.getElementById('fb-rating').value = score;
             for (let i = 1; i <= 5; i++) {
@@ -869,7 +897,17 @@
             showToast('Data diri berhasil diperbarui!');
         }
 
-        // Manajemen Modal Auth (Login, Sign Up Google & OTP)
+        function toggleModalPassword(btn) {
+            const input = btn.parentElement.querySelector('input');
+            if (input.type === 'password') {
+                input.type = 'text';
+                btn.textContent = 'Tutup';
+            } else {
+                input.type = 'password';
+                btn.textContent = 'Lihat';
+            }
+        }
+
         function openModal(modalType) {
             const modal = document.getElementById('authModal');
             const container = document.getElementById('modal-content-container');
@@ -877,62 +915,136 @@
 
             if (modalType === 'loginModal') {
                 container.innerHTML = `
-                    <h3 class="text-2xl font-black text-slate-800 mb-2">Masuk ke Akun</h3>
-                    <p class="text-xs text-slate-500 mb-6">Silakan masuk untuk melanjutkan pemesanan.</p>
+                    <div class="p-8">
+                        <h3 class="text-2xl font-black text-slate-800 mb-1">Masuk ke Akun</h3>
+                        <p class="text-xs text-slate-500 mb-6">Silakan masuk untuk melanjutkan pemesanan.</p>
 
-                    <a href="/auth/google" class="w-full py-3 px-4 border border-slate-200 rounded-xl font-bold text-xs text-slate-700 flex items-center justify-center gap-3 hover:bg-slate-50 active:scale-95 transition mb-4 shadow-sm">
-                        <i class="fa-brands fa-google text-red-500 text-base"></i> Masuk dengan Akun Google
-                    </a>
+                        <a href="/auth/google" class="w-full py-3 px-4 border border-slate-200 rounded-xl font-bold text-xs text-slate-700 flex items-center justify-center gap-3 hover:bg-slate-50 active:scale-95 transition mb-4 shadow-sm">
+                            <i class="fa-brands fa-google text-red-500 text-base"></i> Masuk dengan Akun Google
+                        </a>
 
-                    <div class="relative flex py-2 items-center">
-                        <div class="flex-grow border-t border-slate-200"></div>
-                        <span class="flex-shrink mx-4 text-slate-400 text-[10px] uppercase font-bold">Atau Email</span>
-                        <div class="flex-grow border-t border-slate-200"></div>
+                        <div class="relative flex py-2 items-center">
+                            <div class="flex-grow border-t border-slate-200"></div>
+                            <span class="flex-shrink mx-4 text-slate-400 text-[10px] uppercase font-bold">Atau Email</span>
+                            <div class="flex-grow border-t border-slate-200"></div>
+                        </div>
+
+                        <form action="{{ route('login') }}" method="POST" class="space-y-4 mt-4">
+                            <input type="hidden" name="_token" value="${getCsrfToken()}">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
+                                <input type="email" name="email" value="{{ old('email') }}" required placeholder="nama@email.com" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-amber-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
+                                <div class="relative">
+                                    <input type="password" name="password" required placeholder="••••••••" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-amber-500 pr-14">
+                                    <button type="button" onclick="toggleModalPassword(this)" class="absolute inset-y-0 right-0 px-3.5 flex items-center text-slate-400 hover:text-amber-600 text-xs font-bold">Lihat</button>
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full py-3.5 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold text-sm rounded-xl shadow-lg transition">Masuk</button>
+                        </form>
+
+                        <p class="mt-4 text-center text-xs text-slate-500">
+                            Belum punya akun? <button type="button" onclick="openModal('signupModal')" class="font-bold text-amber-600 hover:underline">Daftar sekarang</button>
+                        </p>
+
+                        <div class="mt-5 pt-4 border-t border-slate-100 text-center">
+                            <button type="button" onclick="openModal('adminLoginModal')" class="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-bold transition shadow-sm">
+                                <i class="fa-solid fa-shield-halved"></i> Masuk sebagai Admin
+                            </button>
+                        </div>
+                    </div>
+                `;
+            } else if (modalType === 'adminLoginModal') {
+                container.innerHTML = `
+                    <div class="bg-gradient-to-r from-amber-950 via-amber-900 to-amber-800 p-7 text-center text-white">
+                        <div class="inline-flex items-center gap-1.5 bg-amber-500/20 border border-amber-400/30 text-amber-300 text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full mb-2">
+                            <i class="fa-solid fa-shield-halved"></i> Portal Administrator
+                        </div>
+                        <h3 class="text-2xl font-black tracking-tight">Login Admin</h3>
+                        <p class="text-amber-100/80 text-xs mt-1">Akses Dashboard Data Traffic & Pesanan Jajanan Hits</p>
                     </div>
 
-                    <form action="{{ route('login') }}" method="POST" class="space-y-4 mt-4">
-                        <input type="hidden" name="_token" value="${getCsrfToken()}">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
-                            <input type="email" name="email" value="{{ old('email') }}" required class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-amber-500">
+                    <div class="p-8">
+                        <form action="{{ route('admin.login.submit') }}" method="POST" class="space-y-4">
+                            <input type="hidden" name="_token" value="${getCsrfToken()}">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Email Admin</label>
+                                <input type="email" name="email" value="vlogica27@gmail.com" required class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50/60 text-sm focus:outline-none focus:border-amber-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kata Sandi Admin</label>
+                                <div class="relative">
+                                    <input type="password" name="password" required placeholder="••••••••" class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50/60 text-sm focus:outline-none focus:border-amber-500 pr-14">
+                                    <button type="button" onclick="toggleModalPassword(this)" class="absolute inset-y-0 right-0 px-3.5 flex items-center text-slate-400 hover:text-amber-600 text-xs font-bold">Lihat</button>
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full py-3.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 active:scale-95 text-white font-bold text-sm rounded-xl shadow-lg shadow-amber-500/25 transition">
+                                Masuk ke Dashboard Admin
+                            </button>
+                        </form>
+
+                        <div class="relative flex py-4 items-center">
+                            <div class="flex-grow border-t border-slate-200"></div>
+                            <span class="flex-shrink mx-3 text-slate-400 text-[10px] uppercase font-bold">Atau Login Cepat</span>
+                            <div class="flex-grow border-t border-slate-200"></div>
                         </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
-                            <input type="password" name="password" required class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-amber-500">
+
+                        <a href="{{ route('google.login', ['admin' => 1]) }}" class="w-full py-3 px-4 border border-slate-200 rounded-xl font-bold text-xs text-slate-700 flex items-center justify-center gap-3 hover:bg-slate-50 active:scale-95 transition shadow-sm">
+                            <i class="fa-brands fa-google text-red-500 text-base"></i> Masuk dengan Google Admin
+                        </a>
+
+                        <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
+                            <button type="button" onclick="openModal('loginModal')" class="font-semibold text-slate-500 hover:text-amber-600 transition">
+                                <i class="fa-solid fa-arrow-left mr-1"></i> Login Pelanggan
+                            </button>
+                            <a href="{{ route('admin.login') }}" class="font-semibold text-amber-600 hover:underline">
+                                Buka Halaman Penuh &rarr;
+                            </a>
                         </div>
-                        <button type="submit" class="w-full py-3.5 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold text-sm rounded-xl shadow-lg transition">Masuk</button>
-                    </form>
+                    </div>
                 `;
             } else if (modalType === 'signupModal') {
                 container.innerHTML = `
-                    <h3 class="text-2xl font-black text-slate-800 mb-2">Daftar Akun Baru</h3>
-                    <p class="text-xs text-slate-500 mb-6">Daftar cepat dengan Google atau verifikasi OTP email.</p>
+                    <div class="p-8">
+                        <h3 class="text-2xl font-black text-slate-800 mb-1">Daftar Akun Baru</h3>
+                        <p class="text-xs text-slate-500 mb-6">Daftar cepat dengan Google atau buat akun secara langsung.</p>
 
-                    <a href="/auth/google" class="w-full py-3 px-4 border border-slate-200 rounded-xl font-bold text-xs text-slate-700 flex items-center justify-center gap-3 hover:bg-slate-50 active:scale-95 transition mb-4 shadow-sm">
-                        <i class="fa-brands fa-google text-red-500 text-base"></i> Daftar dengan Akun Google
-                    </a>
+                        <a href="/auth/google" class="w-full py-3 px-4 border border-slate-200 rounded-xl font-bold text-xs text-slate-700 flex items-center justify-center gap-3 hover:bg-slate-50 active:scale-95 transition mb-4 shadow-sm">
+                            <i class="fa-brands fa-google text-red-500 text-base"></i> Daftar dengan Akun Google
+                        </a>
 
-                    <div class="relative flex py-2 items-center">
-                        <div class="flex-grow border-t border-slate-200"></div>
-                        <span class="flex-shrink mx-4 text-slate-400 text-[10px] uppercase font-bold">Atau Daftar Manual</span>
-                        <div class="flex-grow border-t border-slate-200"></div>
+                        <div class="relative flex py-2 items-center">
+                            <div class="flex-grow border-t border-slate-200"></div>
+                            <span class="flex-shrink mx-4 text-slate-400 text-[10px] uppercase font-bold">Atau Daftar Manual</span>
+                            <div class="flex-grow border-t border-slate-200"></div>
+                        </div>
+
+                        <form action="{{ route('register.direct') }}" method="POST" class="space-y-4 mt-4">
+                            <input type="hidden" name="_token" value="${getCsrfToken()}">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Lengkap</label>
+                                <input type="text" name="name" required placeholder="Masukkan nama lengkap" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-amber-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
+                                <input type="email" name="email" required placeholder="nama@email.com" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-amber-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
+                                <div class="relative">
+                                    <input type="password" name="password" minlength="6" required placeholder="Minimal 6 karakter" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-amber-500 pr-14">
+                                    <button type="button" onclick="toggleModalPassword(this)" class="absolute inset-y-0 right-0 px-3.5 flex items-center text-slate-400 hover:text-amber-600 text-xs font-bold">Lihat</button>
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full py-3.5 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold text-sm rounded-xl shadow-lg transition">Daftar Sekarang</button>
+                        </form>
+
+                        <p class="mt-4 text-center text-xs text-slate-500">
+                            Sudah punya akun? <button type="button" onclick="openModal('loginModal')" class="font-bold text-amber-600 hover:underline">Masuk di sini</button>
+                        </p>
                     </div>
-
-                    <form id="form-register" onsubmit="handleSendOtp(event)" class="space-y-4 mt-4">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Lengkap</label>
-                            <input type="text" id="reg-name" required class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-amber-500">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
-                            <input type="email" id="reg-email" required class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-amber-500">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
-                            <input type="password" id="reg-password" required class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-amber-500">
-                        </div>
-                        <button type="submit" class="w-full py-3.5 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold text-sm rounded-xl shadow-lg transition">Kirim Kode OTP</button>
-                    </form>
                 `;
             }
         }
@@ -941,72 +1053,6 @@
             document.getElementById('authModal').classList.add('hidden');
         }
 
-        async function handleSendOtp(e) {
-            e.preventDefault();
-            const name = document.getElementById('reg-name').value;
-            const email = document.getElementById('reg-email').value;
-            const password = document.getElementById('reg-password').value;
-
-            try {
-                const res = await fetch('/register/send-otp', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': getCsrfToken()
-                    },
-                    body: JSON.stringify({ name, email, password })
-                });
-
-                const data = await res.json();
-                if (res.ok) {
-                    showToast(data.message);
-                    document.getElementById('modal-content-container').innerHTML = `
-                        <h3 class="text-2xl font-black text-slate-800 mb-2">Verifikasi OTP</h3>
-                        <p class="text-xs text-slate-500 mb-6">Masukkan 6 digit kode OTP yang telah dikirim ke email Anda.</p>
-                        <form onsubmit="handleVerifyOtp(event)" class="space-y-4">
-                            <div>
-                                <input type="text" id="otp-code" maxlength="6" placeholder="123456" required class="w-full text-center tracking-widest text-2xl font-black px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500">
-                            </div>
-                            <button type="submit" class="w-full py-3.5 bg-green-600 hover:bg-green-700 active:scale-95 text-white font-bold text-sm rounded-xl shadow-lg transition">Verifikasi & Masuk</button>
-                        </form>
-                    `;
-                } else {
-                    showToast(data.message || 'Terjadi kesalahan saat mengirim OTP.', 'error');
-                }
-            } catch (err) {
-                showToast('Gagal menghubungi server.', 'error');
-            }
-        }
-
-        async function handleVerifyOtp(e) {
-            e.preventDefault();
-            const otp = document.getElementById('otp-code').value;
-
-            try {
-                const res = await fetch('/register/verify-otp', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': getCsrfToken()
-                    },
-                    body: JSON.stringify({ otp })
-                });
-
-                const data = await res.json();
-                if (res.ok) {
-                    showToast(data.message);
-                    setTimeout(() => window.location.reload(), 1000);
-                } else {
-                    showToast(data.message || 'Kode OTP salah atau kadaluarsa.', 'error');
-                }
-            } catch (err) {
-                showToast('Terjadi kesalahan sistem.', 'error');
-            }
-        }
-
-        // Inisialisasi saat halaman dimuat
         document.addEventListener('DOMContentLoaded', () => {
             renderMenu();
             renderFeedbacks();
@@ -1014,6 +1060,10 @@
 
             @if(session('success'))
                 showToast("{{ session('success') }}", 'success');
+            @endif
+
+            @if(session('open_login'))
+                openModal('loginModal');
             @endif
 
             @if(session('error'))
