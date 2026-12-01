@@ -1,5 +1,44 @@
 <?php
 
+$rawMidtransServerKey = (string) env('MIDTRANS_SERVER_KEY', '');
+$cleanMidtransServerKey = preg_replace('/\s+/', '', trim($rawMidtransServerKey, " \t\n\r\0\x0B\"'"));
+$cleanMidtransServerKey = preg_replace(
+    '/^(SB-Mid-server|Mid-server)[\s:-]+(SB-Mid-server-|Mid-server-)/i',
+    '$2',
+    $cleanMidtransServerKey
+);
+
+$rawMidtransClientKey = (string) env('MIDTRANS_CLIENT_KEY', '');
+$cleanMidtransClientKey = preg_replace('/\s+/', '', trim($rawMidtransClientKey, " \t\n\r\0\x0B\"'"));
+$cleanMidtransClientKey = preg_replace(
+    '/^(SB-Mid-client|Mid-client)[\s:-]+(SB-Mid-client-|Mid-client-)/i',
+    '$2',
+    $cleanMidtransClientKey
+);
+
+if (str_starts_with($cleanMidtransServerKey, 'SB-Mid-server-') || str_starts_with($cleanMidtransClientKey, 'SB-Mid-client-')) {
+    $midtransIsProduction = false;
+} elseif (str_starts_with($cleanMidtransServerKey, 'Mid-server-') || str_starts_with($cleanMidtransClientKey, 'Mid-client-')) {
+    $midtransIsProduction = true;
+} else {
+    $midtransIsProduction = filter_var(
+        env('MIDTRANS_IS_PRODUCTION', true),
+        FILTER_VALIDATE_BOOLEAN
+    );
+}
+
+$defaultSnapUrl = $midtransIsProduction
+    ? 'https://app.midtrans.com/snap/v1/transactions'
+    : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
+
+$defaultSnapJsUrl = $midtransIsProduction
+    ? 'https://app.midtrans.com/snap/snap.js'
+    : 'https://app.sandbox.midtrans.com/snap/snap.js';
+
+$defaultCoreUrl = $midtransIsProduction
+    ? 'https://api.midtrans.com/v2'
+    : 'https://api.sandbox.midtrans.com/v2';
+
 return [
 
     'postmark' => [
@@ -34,13 +73,13 @@ return [
     ],
 
     'midtrans' => [
-        'is_production' => filter_var(env('MIDTRANS_IS_PRODUCTION', true), FILTER_VALIDATE_BOOLEAN),
-        'merchant_id'   => env('MIDTRANS_MERCHANT_ID'),
-        'client_key'    => str_replace('Mid-client Mid-client-', 'Mid-client-', (string) env('MIDTRANS_CLIENT_KEY', '')),
-        'server_key'    => env('MIDTRANS_SERVER_KEY'),
-        'snap_url'      => env('MIDTRANS_SNAP_URL', 'https://app.midtrans.com/snap/v1/transactions'),
-        'snap_js_url'   => env('MIDTRANS_SNAP_JS_URL', 'https://app.midtrans.com/snap/snap.js'),
-        'core_url'      => env('MIDTRANS_CORE_URL', 'https://api.midtrans.com/v2'),
+        'is_production' => $midtransIsProduction,
+        'merchant_id'   => trim((string) env('MIDTRANS_MERCHANT_ID', ''), " \t\n\r\0\x0B\"'"),
+        'client_key'    => $cleanMidtransClientKey,
+        'server_key'    => $cleanMidtransServerKey,
+        'snap_url'      => env('MIDTRANS_SNAP_URL') ?: $defaultSnapUrl,
+        'snap_js_url'   => env('MIDTRANS_SNAP_JS_URL') ?: $defaultSnapJsUrl,
+        'core_url'      => env('MIDTRANS_CORE_URL') ?: $defaultCoreUrl,
     ],
 
 ];

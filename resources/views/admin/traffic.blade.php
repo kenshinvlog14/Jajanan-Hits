@@ -102,9 +102,18 @@
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <!-- Tabel Riwayat Transaksi -->
             <div class="lg:col-span-2 bg-white rounded-3xl border border-amber-100 shadow-sm overflow-hidden">
-                <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
                     <h2 class="font-bold text-slate-800 text-base">Riwayat Transaksi Terbaru</h2>
-                    <span class="text-xs text-slate-400">20 terakhir</span>
+                    <div class="flex items-center gap-3">
+                        <span class="text-xs text-slate-400">20 terakhir</span>
+                        <form action="{{ route('admin.traffic.clearPending') }}" method="POST" onsubmit="return confirm('Hapus semua transaksi yang masih Pending / Expired?');">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="px-3 py-1.5 rounded-full bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-[11px] font-bold transition cursor-pointer">
+                                <i class="fa-solid fa-broom mr-1"></i> Hapus Pending
+                            </button>
+                        </form>
+                    </div>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
@@ -115,6 +124,7 @@
                                 <th class="py-3 px-4">Tipe / Bayar</th>
                                 <th class="py-3 px-4">Total</th>
                                 <th class="py-3 px-4">Status</th>
+                                <th class="py-3 px-4 text-center">Aksi</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-xs">
@@ -133,10 +143,19 @@
                                             <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-100 text-red-700">{{ ucfirst($order->status) }}</span>
                                         @endif
                                     </td>
+                                    <td class="py-3.5 px-4 text-center">
+                                        <form action="{{ route('admin.traffic.destroy', $order->id ?? $order->order_code) }}" method="POST" onsubmit="return confirm('Yakin hapus transaksi {{ $order->order_code }}?');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 hover:border-red-600 text-[11px] font-bold transition cursor-pointer" title="Hapus Transaksi">
+                                                <i class="fa-solid fa-trash-can mr-1"></i> Hapus
+                                            </button>
+                                        </form>
+                                    </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" class="py-10 text-center text-slate-400">Belum ada transaksi pesanan masuk.</td>
+                                    <td colspan="6" class="py-10 text-center text-slate-400">Belum ada transaksi pesanan masuk.</td>
                                 </tr>
                             @endforelse
                         </tbody>

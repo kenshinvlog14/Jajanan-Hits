@@ -35,19 +35,33 @@
 
     <!-- Midtrans Snap -->
     @php
-        $midtransClientKey = str_replace(
-            ['Mid-client Mid-client-', 'Mid-client-Mid-client-', 'SB-Mid-client-SB-Mid-client-'],
-            ['Mid-client-', 'Mid-client-', 'SB-Mid-client-'],
-            preg_replace('/\s+/', '', trim((string) (config('services.midtrans.client_key') ?: env('MIDTRANS_CLIENT_KEY', 'Mid-client-egIB3_nEK2kLwfT-')), " \t\n\r\0\x0B\"'"))
+        $rawMidtransClientKey = (string) (config('services.midtrans.client_key') ?: env('MIDTRANS_CLIENT_KEY', ''));
+        $midtransClientKey = trim($rawMidtransClientKey, " \t\n\r\0\x0B\"'");
+        $midtransClientKey = preg_replace('/\s+/', '', $midtransClientKey);
+        $midtransClientKey = preg_replace(
+            '/^(SB-Mid-client|Mid-client)[\s:-]+(SB-Mid-client-|Mid-client-)/i',
+            '$2',
+            $midtransClientKey
         );
-        $midtransIsProd = str_starts_with($midtransClientKey, 'SB-Mid-client-')
-            ? false
-            : (str_starts_with($midtransClientKey, 'Mid-client-')
-                ? true
-                : filter_var(config('services.midtrans.is_production') ?? env('MIDTRANS_IS_PRODUCTION', true), FILTER_VALIDATE_BOOLEAN));
-        $midtransSnapJs = $midtransIsProd ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js';
+
+        if (str_starts_with($midtransClientKey, 'SB-Mid-client-')) {
+            $midtransIsProd = false;
+        } elseif (str_starts_with($midtransClientKey, 'Mid-client-')) {
+            $midtransIsProd = true;
+        } else {
+            $midtransIsProd = filter_var(
+                config('services.midtrans.is_production') ?? env('MIDTRANS_IS_PRODUCTION', true),
+                FILTER_VALIDATE_BOOLEAN
+            );
+        }
+
+        $midtransSnapJs = $midtransIsProd
+            ? 'https://app.midtrans.com/snap/snap.js'
+            : 'https://app.sandbox.midtrans.com/snap/snap.js';
     @endphp
-    <script src="{{ $midtransSnapJs }}" data-client-key="{{ $midtransClientKey }}"></script>
+    @if($midtransClientKey !== '')
+        <script src="{{ $midtransSnapJs }}" data-client-key="{{ $midtransClientKey }}"></script>
+    @endif
 
     <style>
         body { font-family: 'Inter', sans-serif; background-color: #FFFDF7; }
@@ -827,46 +841,47 @@
 
                 const data = await parseJsonSafe(res);
 
-                if (res.ok && data.status === 'success') {
-                    if (data.snap_token && typeof window.snap !== 'undefined') {
-                        window.snap.pay(data.snap_token, {
-                            onSuccess: function () {
-                                showToast(`Pembayaran berhasil! Membuka struk ${data.order_code}...`);
-                                cart = [];
-                                updateCartUI();
-                                window.location.href = data.receipt_url || `/struk/${encodeURIComponent(data.order_code)}?transaction_status=settlement`;
-                            },
-                            onPending: function () {
-                                showToast(`Menunggu pembayaran selesai. Membuka struk ${data.order_code}...`);
-                                cart = [];
-                                updateCartUI();
-                                window.location.href = data.receipt_url || `/struk/${encodeURIComponent(data.order_code)}`;
-                            },
-                            onError: function (result) {
-                                console.error('Midtrans Snap Error:', result);
-                                showToast('Pembayaran gagal diproses. Silakan coba lagi.', 'error');
-                            },
-                            onClose: function () {
-                                showToast('Jendela pembayaran Midtrans ditutup.', 'error');
-                            }
-                        });
-                    } else if (data.redirect_url || data.receipt_url) {
-                        if (data.midtrans_error) {
-                            console.warn('Midtrans notice:', data.midtrans_error);
-                            showToast(data.midtrans_error, 'error');
-                        }
-                        cart = [];
-                        updateCartUI();
-                        setTimeout(() => {
-                            window.location.href = data.receipt_url || data.redirect_url;
-                        }, 900);
-                    } else {
-                        showToast('Script Midtrans Snap belum termuat. Silakan refresh halaman.', 'error');
-                    }
-                } else {
+                if (!res.ok || data.status !== 'success') {
                     console.error('Midtrans response:', data);
                     showToast(data.message || `Gagal membuat transaksi Midtrans (HTTP ${res.status}).`, 'error');
+                    return;
                 }
+
+                if (!data.snap_token) {
+                    const reason = data.midtrans_error || 'Snap token tidak diterima dari Midtrans. Periksa MIDTRANS_SERVER_KEY di Railway.';
+                    console.error('Snap token kosong:', data);
+                    showToast(reason, 'error');
+                    return;
+                }
+
+                if (typeof window.snap === 'undefined' || typeof window.snap.pay !== 'function') {
+                    console.error('window.snap belum termuat. Cek MIDTRANS_CLIENT_KEY di Railway.');
+                    showToast('Midtrans Snap JS belum termuat. Periksa MIDTRANS_CLIENT_KEY di Railway.', 'error');
+                    return;
+                }
+
+                // Tampilkan popup QRIS / Midtrans Snap terlebih dahulu
+                window.snap.pay(data.snap_token, {
+                    onSuccess: function () {
+                        showToast(`Pembayaran berhasil! Membuka struk ${data.order_code}...`);
+                        cart = [];
+                        updateCartUI();
+                        window.location.href = `${data.receipt_url || data.redirect_url}?transaction_status=settlement`;
+                    },
+                    onPending: function () {
+                        showToast(`Menunggu pembayaran selesai. Membuka struk ${data.order_code}...`);
+                        cart = [];
+                        updateCartUI();
+                        window.location.href = data.receipt_url || data.redirect_url;
+                    },
+                    onError: function (result) {
+                        console.error('Midtrans Snap Error:', result);
+                        showToast('Pembayaran gagal diproses. Silakan coba lagi.', 'error');
+                    },
+                    onClose: function () {
+                        showToast('Popup QRIS ditutup sebelum pembayaran selesai.', 'error');
+                    }
+                });
             } catch (err) {
                 console.error(err);
                 showToast('Error jaringan/server: ' + (err?.message || 'Gagal terhubung ke server pembayaran Midtrans.'), 'error');
