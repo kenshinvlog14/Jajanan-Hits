@@ -14,7 +14,7 @@ use Laravel\Socialite\Facades\Socialite;
 
 /*
 |--------------------------------------------------------------------------
-| HELPER PEMBAYARAN MANUAL (TUNAI / TRANSFER)
+| HELPER PEMBAYARAN MANUAL (TUNAI)
 |--------------------------------------------------------------------------
 */
 if (!function_exists('processManualOrder')) {
@@ -95,21 +95,7 @@ if (!function_exists('processManualOrder')) {
             Log::error('Simpan order manual gagal: ' . $e->getMessage());
         }
 
-        session([
-            'last_order_' . $orderCode => [
-                'order_code'    => $orderCode,
-                'customer_name' => $customerName,
-                'order_type'    => $orderType,
-                'payment_type'  => $paymentMethod,
-                'status'        => 'paid',
-                'total_price'   => $total,
-                'service_fee'   => $serviceFee,
-                'items'         => $items,
-                'created_at'    => now()->format('d M Y H:i'),
-            ],
-        ]);
-
-        $receiptUrl = url('/struk/' . $orderCode);
+        $homeUrl = url('/');
 
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
@@ -117,12 +103,11 @@ if (!function_exists('processManualOrder')) {
                 'success'      => true,
                 'message'      => 'Pesanan berhasil dibuat.',
                 'order_code'   => $orderCode,
-                'receipt_url'  => $receiptUrl,
-                'redirect_url' => $receiptUrl,
+                'redirect_url' => $homeUrl,
             ]);
         }
 
-        return redirect()->to($receiptUrl);
+        return redirect()->to($homeUrl);
     }
 }
 
@@ -191,6 +176,32 @@ if (!function_exists('detectMidtransProductionMode')) {
             ?? ($_ENV['MIDTRANS_IS_PRODUCTION'] ?? $_SERVER['MIDTRANS_IS_PRODUCTION'] ?? env('MIDTRANS_IS_PRODUCTION', true));
 
         return filter_var($rawFlag, FILTER_VALIDATE_BOOLEAN);
+    }
+}
+
+if (!function_exists('resolveMidtransEnabledPayments')) {
+    function resolveMidtransEnabledPayments(string $paymentMethod): array
+    {
+        $method = strtoupper(trim($paymentMethod));
+
+        if ($method === 'QRIS') {
+            return ['other_qris', 'gopay', 'shopeepay'];
+        }
+
+        if (in_array($method, ['BANK', 'BANK_TRANSFER', 'VA', 'VIRTUAL_ACCOUNT', 'TRANSFER'], true)) {
+            return [
+                'bca_va',
+                'bni_va',
+                'bri_va',
+                'mandiri_va',
+                'permata_va',
+                'echannel',
+                'other_va',
+                'bank_transfer',
+            ];
+        }
+
+        return ['other_qris', 'gopay', 'shopeepay', 'bca_va', 'bni_va', 'bri_va', 'mandiri_va', 'permata_va'];
     }
 }
 
@@ -357,7 +368,7 @@ Route::post('/logout', function (Request $request) {
 
 /*
 |--------------------------------------------------------------------------
-| 3. CHECKOUT MIDTRANS & PEMBAYARAN MANUAL (TUNAI / TRANSFER)
+| 3. CHECKOUT MIDTRANS (QRIS & PEMBAYARAN BANK) + TUNAI
 |--------------------------------------------------------------------------
 */
 Route::get('/midtrans/debug', function () {
@@ -383,10 +394,6 @@ Route::post('/order/cash', function (Request $request) {
     return processManualOrder($request, 'TUNAI');
 })->name('order.cash');
 
-Route::post('/order/transfer', function (Request $request) {
-    return processManualOrder($request, 'TRANSFER');
-})->name('order.transfer');
-
 Route::post('/midtrans/checkout', function (Request $request) {
     $total = (int) round((float) $request->input('total', $request->input('total_price', 0)));
     if ($total <= 0) {
@@ -396,7 +403,10 @@ Route::post('/midtrans/checkout', function (Request $request) {
         ], 422);
     }
 
-    $paymentMethod = strtoupper((string) $request->input('payment_method', $request->input('payment_type', 'QRIS')));
+    $rawMethod     = strtoupper((string) $request->input('payment_method', $request->input('payment_type', 'QRIS')));
+    $paymentMethod = in_array($rawMethod, ['BANK', 'BANK_TRANSFER', 'VA', 'VIRTUAL_ACCOUNT', 'TRANSFER'], true)
+        ? 'BANK'
+        : ($rawMethod === 'QRIS' ? 'QRIS' : $rawMethod);
     $orderType     = (string) $request->input('order_type', 'Take Away');
     $user          = Auth::user();
 
@@ -408,11 +418,12 @@ Route::post('/midtrans/checkout', function (Request $request) {
         : (string) $request->input('customer_email', 'customer@jajananhits.com');
     $orderCode = 'JH7-' . time() . '-' . random_int(100, 999);
 
-    $isDirectManual = in_array($paymentMethod, ['TUNAI', 'CASH', 'TRANSFER'], true);
+    $isDirectCash = in_array($paymentMethod, ['TUNAI', 'CASH'], true);
     $snapToken = null;
+    $midtransRedirectUrl = null;
     $midtransError = null;
 
-    if (!$isDirectManual) {
+    if (!$isDirectCash) {
         $serverKey = cleanMidtransServerKey();
 
         if ($serverKey === '') {
@@ -423,8 +434,6 @@ Route::post('/midtrans/checkout', function (Request $request) {
                 ? 'https://app.midtrans.com/snap/v1/transactions'
                 : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
 
-            $receiptCallbackUrl = url('/struk/' . $orderCode);
-
             $payload = [
                 'transaction_details' => [
                     'order_id'     => $orderCode,
@@ -434,14 +443,8 @@ Route::post('/midtrans/checkout', function (Request $request) {
                     'first_name' => $customerName,
                     'email'      => $customerEmail,
                 ],
-                'callbacks' => [
-                    'finish' => $receiptCallbackUrl,
-                ],
+                'enabled_payments' => resolveMidtransEnabledPayments($paymentMethod),
             ];
-
-            if ($paymentMethod === 'QRIS') {
-                $payload['enabled_payments'] = ['other_qris', 'gopay', 'shopeepay'];
-            }
 
             try {
                 $response = Http::withBasicAuth($serverKey, '')
@@ -452,6 +455,7 @@ Route::post('/midtrans/checkout', function (Request $request) {
                 $jsonBody = $response->json() ?? [];
                 if ($response->successful() && !empty($jsonBody['token'])) {
                     $snapToken = $jsonBody['token'];
+                    $midtransRedirectUrl = $jsonBody['redirect_url'] ?? null;
                 } else {
                     $modeLabel = $isProduction ? 'Production' : 'Sandbox';
                     $detailMsg = is_array($jsonBody['error_messages'] ?? null)
@@ -468,8 +472,8 @@ Route::post('/midtrans/checkout', function (Request $request) {
 
     $items = is_array($request->input('items')) ? $request->input('items') : [];
     $serviceFee = (int) $request->input('service_fee', 2000);
-    $paymentLabel = $isDirectManual ? $paymentMethod : 'MIDTRANS-' . $paymentMethod;
-    $statusLabel = $isDirectManual ? 'paid' : 'pending';
+    $paymentLabel = $isDirectCash ? $paymentMethod : 'MIDTRANS-' . $paymentMethod;
+    $statusLabel = $isDirectCash ? 'paid' : 'pending';
 
     try {
         if (Schema::hasTable('orders')) {
@@ -526,41 +530,24 @@ Route::post('/midtrans/checkout', function (Request $request) {
         Log::error('Simpan order gagal saat checkout: ' . $e->getMessage());
     }
 
-    session([
-        'last_order_' . $orderCode => [
-            'order_code'    => $orderCode,
-            'customer_name' => $customerName,
-            'order_type'    => $orderType,
-            'payment_type'  => $paymentLabel,
-            'status'        => $statusLabel,
-            'total_price'   => $total,
-            'service_fee'   => $serviceFee,
-            'items'         => $items,
-            'created_at'    => now()->format('d M Y H:i'),
-        ],
-    ]);
-
-    $receiptUrl = url('/struk/' . $orderCode);
-
-    if (!$isDirectManual && !$snapToken) {
+    if (!$isDirectCash && !$snapToken) {
         return response()->json([
             'status'         => 'error',
             'message'        => $midtransError ?: 'Snap token tidak berhasil dibuat.',
             'midtrans_error' => $midtransError,
             'order_code'     => $orderCode,
-            'receipt_url'    => $receiptUrl,
-            'redirect_url'   => $receiptUrl,
-        ], 200)->header('X-Checkout-Handler', 'routes-web-v6');
+        ], 200)->header('X-Checkout-Handler', 'routes-web-midtrans-only');
     }
 
     return response()->json([
         'status'         => 'success',
         'snap_token'     => $snapToken,
         'order_code'     => $orderCode,
-        'receipt_url'    => $receiptUrl,
-        'redirect_url'   => $receiptUrl,
+        'payment_method' => $paymentMethod,
+        'midtrans_url'   => $midtransRedirectUrl,
+        'redirect_url'   => $midtransRedirectUrl ?: url('/'),
         'midtrans_error' => $midtransError,
-    ], 200)->header('X-Checkout-Handler', 'routes-web-v6');
+    ], 200)->header('X-Checkout-Handler', 'routes-web-midtrans-only');
 })->name('midtrans.checkout');
 
 /*
@@ -626,136 +613,7 @@ Route::post('/midtrans/notification', function (Request $request) {
 
 /*
 |--------------------------------------------------------------------------
-| 5. HALAMAN STRUK PEMBAYARAN DIGITAL (ANTI-404)
-|--------------------------------------------------------------------------
-*/
-Route::get('/struk/{orderCode}', function (string $orderCode) {
-    $order = null;
-
-    if (Schema::hasTable('orders')) {
-        $query = DB::table('orders')->where('id', $orderCode);
-        if (Schema::hasColumn('orders', 'order_code')) {
-            $query->orWhere('order_code', $orderCode);
-        }
-        if (Schema::hasColumn('orders', 'order_id')) {
-            $query->orWhere('order_id', $orderCode);
-        }
-        $order = $query->first();
-    }
-
-    $sessionOrder = session('last_order_' . $orderCode);
-
-    if (!$order && $sessionOrder) {
-        $order = (object) $sessionOrder;
-    } elseif (!$order) {
-        $order = (object) [
-            'id'            => 0,
-            'order_code'    => $orderCode,
-            'customer_name' => Auth::check() ? Auth::user()->name : 'Pelanggan Jajanan Hits',
-            'order_type'    => 'Take Away',
-            'payment_type'  => 'QRIS',
-            'status'        => request()->query('transaction_status') === 'settlement' ? 'paid' : 'pending',
-            'total_price'   => 0,
-            'created_at'    => now()->format('d M Y H:i'),
-        ];
-    }
-
-    $currentStatus = isset($order->status) ? (string) $order->status : 'paid';
-
-    if (request()->query('transaction_status') === 'settlement' && $currentStatus === 'pending') {
-        if (!empty($order->id) && Schema::hasTable('orders')) {
-            DB::table('orders')->where('id', $order->id)->update(['status' => 'paid']);
-        }
-        $currentStatus = 'paid';
-    }
-
-    $order->display_code   = (string) ($order->order_code ?? $order->order_id ?? $orderCode);
-    $order->display_name   = (string) ($order->customer_name ?? 'Pelanggan Jajanan Hits');
-    $order->display_type   = (string) ($order->order_type ?? 'Take Away');
-    $order->display_method = (string) ($order->payment_type ?? $order->payment_method ?? 'QRIS');
-    $order->display_status = $currentStatus;
-    $order->display_total  = (int) ($order->total_price ?? $order->total_amount ?? $order->total ?? 0);
-
-    $rawItems = (!empty($order->id) && Schema::hasTable('order_items'))
-        ? DB::table('order_items')->where('order_id', $order->id)->get()
-        : collect($sessionOrder['items'] ?? []);
-
-    $items = $rawItems->map(function ($row) {
-        $row = (object) $row;
-        $qty = max(1, (int) ($row->qty ?? $row->quantity ?? 1));
-        $price = (int) ($row->price ?? 0);
-        return (object) [
-            'name'     => (string) ($row->menu_name ?? $row->name ?? 'Menu Jajanan Hits'),
-            'qty'      => $qty,
-            'price'    => $price,
-            'subtotal' => (int) ($row->subtotal ?? ($qty * $price)),
-        ];
-    });
-
-    $itemsSubtotal = (int) $items->sum('subtotal');
-    if ($itemsSubtotal <= 0 && $order->display_total > 0) {
-        $itemsSubtotal = $order->display_total;
-    }
-    $serviceFee = max(0, $order->display_total - $itemsSubtotal);
-
-    foreach (['struk', 'receipt', 'orders.struk', 'orders.receipt'] as $viewName) {
-        if (view()->exists($viewName)) {
-            return view($viewName, [
-                'order'         => $order,
-                'items'         => $items,
-                'itemsSubtotal' => $itemsSubtotal,
-                'serviceFee'    => $serviceFee,
-            ]);
-        }
-    }
-
-    $statusBadge = strtoupper($order->display_status) === 'PAID'
-        ? '<span style="background:#dcfce7;color:#166534;padding:4px 12px;border-radius:999px;font-weight:700;font-size:12px;">LUNAS / PAID</span>'
-        : '<span style="background:#fef3c7;color:#92400e;padding:4px 12px;border-radius:999px;font-weight:700;font-size:12px;">MENUNGGU PEMBAYARAN</span>';
-
-    $itemsHtml = $items->map(function ($i) {
-        return '<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #e2e8f0;font-size:14px;">'
-            . '<span>' . e($i->name) . ' x' . $i->qty . '</span>'
-            . '<strong>Rp ' . number_format($i->subtotal, 0, ',', '.') . '</strong>'
-            . '</div>';
-    })->implode('');
-
-    if ($itemsHtml === '') {
-        $itemsHtml = '<div style="padding:8px 0;color:#64748b;font-size:13px;">Pesanan Jajanan Hits (' . e($order->display_code) . ')</div>';
-    }
-
-    $html = '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">'
-        . '<title>Struk ' . e($order->display_code) . ' - Jajanan Hits</title></head>'
-        . '<body style="font-family:Inter,Arial,sans-serif;background:#FFFDF7;margin:0;padding:24px;color:#1e293b;">'
-        . '<div style="max-width:440px;margin:0 auto;background:#fff;border:1px solid #fde68a;border-radius:24px;padding:28px;box-shadow:0 10px 25px rgba(0,0,0,0.06);">'
-        . '<div style="text-align:center;border-bottom:1px solid #f1f5f9;padding-bottom:16px;margin-bottom:16px;">'
-        . '<h2 style="margin:0;color:#d97706;font-size:22px;">Jajanan Hits</h2>'
-        . '<p style="margin:4px 0 10px;color:#64748b;font-size:12px;">Struk Transaksi Digital</p>'
-        . $statusBadge
-        . '</div>'
-        . '<div style="font-size:13px;line-height:1.8;margin-bottom:16px;">'
-        . '<div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Kode Order</span><strong>' . e($order->display_code) . '</strong></div>'
-        . '<div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Pelanggan</span><strong>' . e($order->display_name) . '</strong></div>'
-        . '<div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Tipe Pesanan</span><strong>' . e($order->display_type) . '</strong></div>'
-        . '<div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Metode Bayar</span><strong>' . e($order->display_method) . '</strong></div>'
-        . '</div>'
-        . '<div style="border-top:1px solid #f1f5f9;padding-top:12px;margin-bottom:16px;">' . $itemsHtml . '</div>'
-        . '<div style="font-size:13px;line-height:1.8;border-top:1px solid #f1f5f9;padding-top:12px;">'
-        . '<div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Subtotal</span><span>Rp ' . number_format($itemsSubtotal, 0, ',', '.') . '</span></div>'
-        . '<div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Biaya Layanan</span><span>Rp ' . number_format($serviceFee, 0, ',', '.') . '</span></div>'
-        . '<div style="display:flex;justify-content:space-between;font-size:16px;margin-top:8px;color:#d97706;"><strong>Total Bayar</strong><strong>Rp ' . number_format($order->display_total, 0, ',', '.') . '</strong></div>'
-        . '</div>'
-        . '<div style="margin-top:24px;display:flex;gap:10px;">'
-        . '<button onclick="window.print()" style="flex:1;padding:12px;border-radius:12px;border:1px solid #f59e0b;background:#fffbeb;color:#b45309;font-weight:700;cursor:pointer;">Cetak Struk</button>'
-        . '<a href="' . e(url('/')) . '" style="flex:1;padding:12px;border-radius:12px;background:#f59e0b;color:#fff;font-weight:700;text-align:center;text-decoration:none;">Kembali ke Menu</a>'
-        . '</div></div></body></html>';
-
-    return response($html, 200)->header('Content-Type', 'text/html; charset=UTF-8');
-})->name('order.receipt');
-
-/*
-|--------------------------------------------------------------------------
-| 6. DASHBOARD ADMIN TRAFFIC & HAPUS DATA TRANSAKSI
+| 5. DASHBOARD ADMIN TRAFFIC & HAPUS DATA TRANSAKSI
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth'])->group(function () {
