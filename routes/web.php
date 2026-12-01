@@ -220,7 +220,7 @@ if (!function_exists('processManualOrder')) {
             return response()->json([
                 'status'       => 'success',
                 'success'      => true,
-                'message'      => 'Pesanan berhasil dibuat.',
+                'message'      => 'Pesanan ' . $paymentMethod . ' berhasil dibuat.',
                 'order_code'   => $orderCode,
                 'redirect_url' => $homeUrl,
             ]);
@@ -405,11 +405,11 @@ Route::get('/midtrans/debug', function () {
         : ($len > 0 ? '[TERISI PENDEK]' : '[KOSONG]');
 
     return response()->json([
-        'has_server_key' => $serverKey !== '',
-        'key_length'     => $len,
-        'key_preview'    => $masked,
-        'mode'           => $isProd ? 'Production' : 'Sandbox',
-        'endpoint'       => $isProd
+        'has_server_key'   => $serverKey !== '',
+        'key_length'       => $len,
+        'key_preview'      => $masked,
+        'mode'             => $isProd ? 'Production' : 'Sandbox',
+        'endpoint'         => $isProd
             ? 'https://app.midtrans.com/snap/v1/transactions'
             : 'https://app.sandbox.midtrans.com/snap/v1/transactions',
         'fallback_enabled' => getEnvFlag('MIDTRANS_FALLBACK_ON_401', true),
@@ -419,6 +419,10 @@ Route::get('/midtrans/debug', function () {
 Route::post('/order/cash', function (Request $request) {
     return processManualOrder($request, 'TUNAI');
 })->name('order.cash');
+
+Route::post('/order/transfer', function (Request $request) {
+    return processManualOrder($request, 'TRANSFER');
+})->name('order.transfer');
 
 Route::post('/midtrans/checkout', function (Request $request) {
     $total = (int) round((float) $request->input('total', $request->input('total_price', 0)));
@@ -452,7 +456,7 @@ Route::post('/midtrans/checkout', function (Request $request) {
         $serverKey = cleanMidtransServerKey();
 
         if ($serverKey === '') {
-            $midtransError = 'MIDTRANS_SERVER_KEY belum terpasang atau kosong saat dibaca Laravel.';
+            $midtransError = 'MIDTRANS_SERVER_KEY belum terpasang.';
         } else {
             $isProduction = detectMidtransProductionMode($serverKey);
             $snapEndpoint = $isProduction
@@ -511,11 +515,12 @@ Route::post('/midtrans/checkout', function (Request $request) {
             'message'        => $midtransError ?: 'Snap token tidak berhasil dibuat.',
             'midtrans_error' => $midtransError,
             'order_code'     => $orderCode,
-        ], 200)->header('X-Checkout-Handler', 'routes-web-resilient');
+        ], 200);
     }
 
     return response()->json([
         'status'         => 'success',
+        'success'        => true,
         'snap_token'     => $snapToken,
         'fallback'       => $fallbackUsed,
         'order_code'     => $orderCode,
@@ -523,16 +528,16 @@ Route::post('/midtrans/checkout', function (Request $request) {
         'total'          => $total,
         'midtrans_url'   => $midtransRedirectUrl,
         'redirect_url'   => $midtransRedirectUrl ?: url('/'),
-        'midtrans_error' => $midtransError,
+        'midtrans_error' => $fallbackUsed ? null : $midtransError,
         'message'        => $fallbackUsed
-            ? 'Pesanan ' . $paymentMethod . ' berhasil diproses.'
+            ? 'Pesanan ' . $paymentMethod . ' (' . $orderCode . ') berhasil diproses.'
             : 'Pesanan berhasil dibuat.',
-    ], 200)->header('X-Checkout-Handler', 'routes-web-resilient');
+    ], 200);
 })->name('midtrans.checkout');
 
 /*
 |--------------------------------------------------------------------------
-| 4. MIDTRANS WEBHOOK NOTIFICATION (ANTI-403)
+| 4. MIDTRANS WEBHOOK NOTIFICATION
 |--------------------------------------------------------------------------
 */
 Route::post('/midtrans/notification', function (Request $request) {
