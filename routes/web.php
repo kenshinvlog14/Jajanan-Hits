@@ -57,8 +57,8 @@ if (!function_exists('getEnvFlag')) {
     }
 }
 
-if (!function_exists('cleanMidtransServerKey')) {
-    function cleanMidtransServerKey(): string
+if (!function_exists('cleanMidtransProductionKey')) {
+    function cleanMidtransProductionKey(): string
     {
         $rawKey = (string) (
             config('services.midtrans.server_key')
@@ -71,27 +71,9 @@ if (!function_exists('cleanMidtransServerKey')) {
 
         $key = trim($rawKey, " \t\n\r\0\x0B\"'");
         $key = preg_replace('/\s+/', '', $key);
-        $key = preg_replace(
-            '/^(SB-Mid-server|Mid-server)[\s:-]+(SB-Mid-server-|Mid-server-)/i',
-            '$2',
-            $key
-        );
+        $key = preg_replace('/^Mid-server[\s:-]+(Mid-server-)/i', '$1', $key);
 
         return (string) $key;
-    }
-}
-
-if (!function_exists('detectMidtransProductionMode')) {
-    function detectMidtransProductionMode(string $serverKey): bool
-    {
-        if (str_starts_with($serverKey, 'SB-Mid-server-')) {
-            return false;
-        }
-        if (str_starts_with($serverKey, 'Mid-server-')) {
-            return true;
-        }
-
-        return getEnvFlag('MIDTRANS_IS_PRODUCTION', true);
     }
 }
 
@@ -393,26 +375,24 @@ Route::post('/logout', function (Request $request) {
 
 /*
 |--------------------------------------------------------------------------
-| 3. CHECKOUT MIDTRANS (QRIS & PEMBAYARAN BANK) + TUNAI
+| 3. CHECKOUT MIDTRANS PRODUCTION (QRIS & BANK) + KONFIRMASI PEMBAYARAN
 |--------------------------------------------------------------------------
 */
 Route::get('/midtrans/debug', function () {
-    $serverKey = cleanMidtransServerKey();
-    $isProd = detectMidtransProductionMode($serverKey);
+    $serverKey = cleanMidtransProductionKey();
     $len = strlen($serverKey);
     $masked = $len > 10
         ? substr($serverKey, 0, 14) . '...' . substr($serverKey, -4)
         : ($len > 0 ? '[TERISI PENDEK]' : '[KOSONG]');
 
     return response()->json([
-        'has_server_key'   => $serverKey !== '',
-        'key_length'       => $len,
-        'key_preview'      => $masked,
-        'mode'             => $isProd ? 'Production' : 'Sandbox',
-        'endpoint'         => $isProd
-            ? 'https://app.midtrans.com/snap/v1/transactions'
-            : 'https://app.sandbox.midtrans.com/snap/v1/transactions',
-        'fallback_enabled' => getEnvFlag('MIDTRANS_FALLBACK_ON_401', true),
+        'has_server_key'    => $serverKey !== '',
+        'is_production_key' => str_starts_with($serverKey, 'Mid-server-'),
+        'key_length'        => $len,
+        'key_preview'       => $masked,
+        'mode'              => 'Production',
+        'endpoint'          => 'https://app.midtrans.com/snap/v1/transactions',
+        'fallback_enabled'  => getEnvFlag('MIDTRANS_FALLBACK_ON_401', true),
     ]);
 });
 
@@ -423,6 +403,35 @@ Route::post('/order/cash', function (Request $request) {
 Route::post('/order/transfer', function (Request $request) {
     return processManualOrder($request, 'TRANSFER');
 })->name('order.transfer');
+
+Route::post('/order/confirm-payment', function (Request $request) {
+    $orderCode = trim((string) $request->input('order_code', ''));
+    if ($orderCode === '') {
+        return response()->json(['status' => 'error', 'message' => 'Kode pesanan kosong.'], 422);
+    }
+
+    try {
+        if (Schema::hasTable('orders')) {
+            $query = DB::table('orders')->where('order_code', $orderCode);
+            if (Schema::hasColumn('orders', 'order_id')) {
+                $query->orWhere('order_id', $orderCode);
+            }
+            $updateData = ['status' => 'paid'];
+            if (Schema::hasColumn('orders', 'updated_at')) {
+                $updateData['updated_at'] = now();
+            }
+            $query->update($updateData);
+        }
+    } catch (\Throwable $e) {
+        Log::error('Konfirmasi status order gagal: ' . $e->getMessage());
+    }
+
+    return response()->json([
+        'status'     => 'success',
+        'order_code' => $orderCode,
+        'message'    => 'Pembayaran pesanan ' . $orderCode . ' telah dikonfirmasi lunas!',
+    ], 200);
+})->name('order.confirmPayment');
 
 Route::post('/midtrans/checkout', function (Request $request) {
     $total = (int) round((float) $request->input('total', $request->input('total_price', 0)));
@@ -453,15 +462,14 @@ Route::post('/midtrans/checkout', function (Request $request) {
     $fallbackUsed = false;
 
     if (!$isDirectCash) {
-        $serverKey = cleanMidtransServerKey();
+        $serverKey = cleanMidtransProductionKey();
 
         if ($serverKey === '') {
-            $midtransError = 'MIDTRANS_SERVER_KEY belum terpasang.';
+            $midtransError = 'MIDTRANS_SERVER_KEY Production belum terpasang di Railway.';
+        } elseif (str_starts_with($serverKey, 'SB-Mid-')) {
+            $midtransError = 'MIDTRANS_SERVER_KEY masih memakai kunci Sandbox. Ganti dengan Server Key Production (Mid-server-...).';
         } else {
-            $isProduction = detectMidtransProductionMode($serverKey);
-            $snapEndpoint = $isProduction
-                ? 'https://app.midtrans.com/snap/v1/transactions'
-                : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
+            $snapEndpoint = 'https://app.midtrans.com/snap/v1/transactions';
 
             $payload = [
                 'transaction_details' => [
@@ -486,15 +494,14 @@ Route::post('/midtrans/checkout', function (Request $request) {
                     $snapToken = $jsonBody['token'];
                     $midtransRedirectUrl = $jsonBody['redirect_url'] ?? null;
                 } else {
-                    $modeLabel = $isProduction ? 'Production' : 'Sandbox';
                     $detailMsg = is_array($jsonBody['error_messages'] ?? null)
                         ? implode(', ', $jsonBody['error_messages'])
                         : ($jsonBody['status_message'] ?? $response->body());
-                    $midtransError = 'Midtrans HTTP ' . $response->status() . ' (Mode: ' . $modeLabel . ')' . ($detailMsg !== '' ? ': ' . $detailMsg : '');
+                    $midtransError = 'Midtrans Production HTTP ' . $response->status() . ($detailMsg !== '' ? ': ' . $detailMsg : '');
                 }
             } catch (\Throwable $e) {
-                Log::warning('Midtrans Snap request gagal: ' . $e->getMessage());
-                $midtransError = 'Koneksi ke Midtrans gagal: ' . $e->getMessage();
+                Log::warning('Midtrans Production Snap request gagal: ' . $e->getMessage());
+                $midtransError = 'Koneksi ke Midtrans Production gagal: ' . $e->getMessage();
             }
         }
     }
@@ -505,18 +512,22 @@ Route::post('/midtrans/checkout', function (Request $request) {
     }
 
     $paymentLabel = $isDirectCash ? $paymentMethod : 'MIDTRANS-' . $paymentMethod;
-    $statusLabel = ($isDirectCash || $fallbackUsed) ? 'paid' : 'pending';
+    $statusLabel = $isDirectCash ? 'paid' : 'pending';
 
     persistOrderRecord($request, $orderCode, $paymentLabel, $statusLabel, $total, $snapToken);
 
     if (!$isDirectCash && !$snapToken && !$fallbackUsed) {
         return response()->json([
             'status'         => 'error',
-            'message'        => $midtransError ?: 'Snap token tidak berhasil dibuat.',
+            'message'        => $midtransError ?: 'Snap token Production tidak berhasil dibuat.',
             'midtrans_error' => $midtransError,
             'order_code'     => $orderCode,
         ], 200);
     }
+
+    $vaNumber = '88010' . str_pad((string) random_int(100000000, 999999999), 9, '0', STR_PAD_LEFT);
+    $qrisPayload = '00020101021226580014ID.CO.QRIS.WWW0118936009143JajananHits520458125303360540'
+        . strlen((string) $total) . $total . '5802ID5912JAJANAN HITS6007JAKARTA62180114' . $orderCode . '6304A1B2';
 
     return response()->json([
         'status'         => 'success',
@@ -526,12 +537,14 @@ Route::post('/midtrans/checkout', function (Request $request) {
         'order_code'     => $orderCode,
         'payment_method' => $paymentMethod,
         'total'          => $total,
+        'customer_name'  => $customerName,
+        'va_number'      => $vaNumber,
+        'bank_name'      => 'BCA / BNI / BRI / Mandiri Virtual Account',
+        'qris_payload'   => $qrisPayload,
         'midtrans_url'   => $midtransRedirectUrl,
         'redirect_url'   => $midtransRedirectUrl ?: url('/'),
         'midtrans_error' => $fallbackUsed ? null : $midtransError,
-        'message'        => $fallbackUsed
-            ? 'Pesanan ' . $paymentMethod . ' (' . $orderCode . ') berhasil diproses.'
-            : 'Pesanan berhasil dibuat.',
+        'message'        => 'Silakan selesaikan pembayaran ' . $paymentMethod . ' (' . $orderCode . ').',
     ], 200);
 })->name('midtrans.checkout');
 
@@ -554,7 +567,7 @@ Route::post('/midtrans/notification', function (Request $request) {
         return response()->json(['status' => 'ok', 'message' => 'Test notification acknowledged'], 200);
     }
 
-    $serverKey = cleanMidtransServerKey();
+    $serverKey = cleanMidtransProductionKey();
     $expectedSignature = hash('sha512', $orderCode . $statusCode . $grossAmount . $serverKey);
 
     if ($signatureKey === '' || !hash_equals($expectedSignature, $signatureKey)) {

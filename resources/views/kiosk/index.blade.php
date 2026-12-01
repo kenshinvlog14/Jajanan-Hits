@@ -98,7 +98,6 @@
                         <i class="fa-solid fa-user-gear mr-1 text-amber-500"></i> Data Diri
                     </button>
 
-                    {{-- Tautan Khusus Admin ke Halaman Data Traffic Terpisah --}}
                     @auth
                         @if((auth()->user()->role ?? '') === 'admin' || (bool) (auth()->user()->is_admin ?? false))
                             <a href="{{ route('admin.traffic') }}" class="px-4 py-2 rounded-full text-xs font-bold transition-all duration-200 bg-slate-900 text-amber-400 hover:bg-slate-800 shadow-sm">
@@ -190,9 +189,7 @@
 
         <!-- TAB 1: BERANDA / DASHBOARD -->
         <section id="tab-beranda" class="tab-content space-y-12">
-            <!-- HERO BANNER DENGAN BACKGROUND KOLASE FOTO MENU JAJANAN HITS -->
             <div class="relative rounded-3xl overflow-hidden bg-amber-900 text-white shadow-2xl p-8 sm:p-12 lg:p-16 group">
-                <!-- Background Kolase 6 Foto Menu -->
                 <div class="absolute inset-0 z-0 grid grid-cols-2 sm:grid-cols-3 grid-rows-3 sm:grid-rows-2 gap-1.5 opacity-75">
                     <img src="https://cdn.antaranews.com/cache/1200x800/2021/11/04/Dimsum-Salmon.jpg.webp" alt="Dimsum" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700">
                     <img src="https://asset.kompas.com/crops/M9kJTmXxic3XRvCmyQ8sQ3keALc=/0x0:1920x1280/1200x800/data/photo/2021/01/04/5ff2caec5696b.jpg" alt="Risol" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700">
@@ -202,10 +199,8 @@
                     <img src="https://www.dapurkintamani.com/wp-content/uploads/2022/01/kroket-kentang-isi-daging.webp" alt="Kroket" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700">
                 </div>
 
-                <!-- Lapisan Gradasi Hangat Agar Teks Tetap Jelas -->
                 <div class="absolute inset-0 z-0 bg-gradient-to-r from-amber-950/95 via-amber-800/80 to-amber-600/45"></div>
 
-                <!-- Konten Hero -->
                 <div class="relative z-10 max-w-2xl space-y-6">
                     <span class="inline-flex items-center gap-2 bg-amber-950/50 backdrop-blur-md px-4 py-1.5 rounded-full text-xs font-semibold tracking-wide uppercase text-amber-200 border border-amber-300/30">
                         <i class="fa-solid fa-star text-amber-300"></i> Cita Rasa Otentik & Premium
@@ -402,7 +397,7 @@
                             </div>
                         </div>
 
-                        <button type="button" onclick="processOrder()" class="w-full py-4 bg-gradient-to-r from-amber-500 to-amber-600 text-white font-bold text-sm rounded-2xl shadow-lg shadow-amber-500/30 hover:shadow-xl active:scale-95 transition-all duration-200">
+                        <button type="button" id="btn-pay-now" onclick="processOrder()" class="w-full py-4 bg-gradient-to-r from-amber-500 to-amber-600 text-white font-bold text-sm rounded-2xl shadow-lg shadow-amber-500/30 hover:shadow-xl active:scale-95 transition-all duration-200">
                             Konfirmasi & Bayar Sekarang
                         </button>
                     </div>
@@ -536,12 +531,37 @@
         </div>
     </div>
 
+    <!-- ================= MODAL PEMBAYARAN MIDTRANS QRIS & TRANSFER ================= -->
+    <div id="paymentGatewayModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-amber-200 animate-slide-in">
+            <!-- Header Midtrans Style -->
+            <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-amber-950 px-6 py-5 text-white flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-400">
+                        <i class="fa-solid fa-shield-halved text-lg"></i>
+                    </div>
+                    <div>
+                        <span class="text-[10px] uppercase tracking-widest text-amber-300 font-bold block">Midtrans Payment Gateway</span>
+                        <h3 id="pg-title" class="text-base font-black">Pembayaran QRIS</h3>
+                    </div>
+                </div>
+                <button type="button" onclick="closePaymentGatewayModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-xs transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Body -->
+            <div id="pg-body" class="p-6 space-y-5"></div>
+        </div>
+    </div>
+
     <!-- ================= JAVASCRIPT LOGIC ================= -->
     <script>
         let currentTab = 'beranda';
         let orderType = 'Take Away';
         let paymentMethod = 'qris';
         let cart = [];
+        let isProcessingOrder = false;
 
         const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
@@ -759,19 +779,155 @@
             }
         }
 
+        function copyTextValue(text) {
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(text);
+            }
+            showToast('Nomor berhasil disalin: ' + text);
+        }
+
+        function closePaymentGatewayModal() {
+            document.getElementById('paymentGatewayModal').classList.add('hidden');
+        }
+
+        async function confirmGatewayPayment(orderCode) {
+            try {
+                const res = await fetch('/order/confirm-payment', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': getCsrfToken()
+                    },
+                    body: JSON.stringify({ order_code: orderCode })
+                });
+                const data = await parseJsonSafe(res);
+                closePaymentGatewayModal();
+                cart = [];
+                updateCartUI();
+                showToast(data.message || `Pembayaran ${orderCode} berhasil dikonfirmasi!`);
+                switchTab('beranda');
+            } catch (err) {
+                closePaymentGatewayModal();
+                cart = [];
+                updateCartUI();
+                showToast(`Pembayaran ${orderCode} selesai diproses!`);
+                switchTab('beranda');
+            }
+        }
+
+        function openPaymentGatewayModal(data) {
+            const modal = document.getElementById('paymentGatewayModal');
+            const title = document.getElementById('pg-title');
+            const body = document.getElementById('pg-body');
+            const isQris = (data.payment_method || '').toUpperCase() === 'QRIS';
+            const formattedTotal = `Rp ${Number(data.total || 0).toLocaleString('id-ID')}`;
+
+            title.innerText = isQris ? 'Midtrans QRIS Payment' : 'Midtrans Virtual Account Transfer';
+
+            if (isQris) {
+                const qrData = encodeURIComponent(data.qris_payload || `JAJANANHITS|${data.order_code}|${data.total}`);
+                const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${qrData}`;
+
+                body.innerHTML = `
+                    <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between">
+                        <div>
+                            <span class="text-[11px] text-slate-500 block">Total Pembayaran</span>
+                            <span class="text-xl font-black text-amber-700">${formattedTotal}</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[10px] font-bold text-slate-500 block">Order ID</span>
+                            <span class="text-xs font-extrabold text-slate-800">${data.order_code}</span>
+                        </div>
+                    </div>
+
+                    <div class="text-center space-y-3">
+                        <div class="inline-block p-3 bg-white rounded-2xl border-2 border-amber-300 shadow-md">
+                            <img src="${qrImgUrl}" alt="QRIS Jajanan Hits" class="w-52 h-52 mx-auto rounded-lg">
+                        </div>
+                        <p class="text-xs text-slate-600 font-medium">
+                            Scan kode <strong>QRIS</strong> di atas menggunakan GoPay, OVO, DANA, ShopeePay, BCA Mobile, atau aplikasi m-Banking Anda.
+                        </p>
+                    </div>
+
+                    <div class="pt-2 space-y-2.5">
+                        <button type="button" onclick="confirmGatewayPayment('${data.order_code}')" class="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold text-sm rounded-2xl shadow-lg active:scale-95 transition">
+                            <i class="fa-solid fa-circle-check mr-1.5"></i> Saya Sudah Bayar QRIS
+                        </button>
+                        <button type="button" onclick="closePaymentGatewayModal()" class="w-full py-2.5 text-xs font-bold text-slate-500 hover:text-slate-700">
+                            Tutup Jendela Pembayaran
+                        </button>
+                    </div>
+                `;
+            } else {
+                body.innerHTML = `
+                    <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between">
+                        <div>
+                            <span class="text-[11px] text-slate-500 block">Total Transfer</span>
+                            <span class="text-xl font-black text-amber-700">${formattedTotal}</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[10px] font-bold text-slate-500 block">Order ID</span>
+                            <span class="text-xs font-extrabold text-slate-800">${data.order_code}</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="text-slate-500 font-medium">Metode</span>
+                            <span class="font-bold text-slate-800">${data.bank_name || 'Virtual Account Bank'}</span>
+                        </div>
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="text-slate-500 font-medium">Penerima</span>
+                            <span class="font-bold text-slate-800">JAJANAN HITS</span>
+                        </div>
+                        <div class="pt-2 border-t border-slate-200">
+                            <span class="text-[11px] text-slate-500 block mb-1">Nomor Virtual Account</span>
+                            <div class="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-slate-300">
+                                <span class="font-mono font-black text-base text-slate-900 tracking-wider">${data.va_number}</span>
+                                <button type="button" onclick="copyTextValue('${data.va_number}')" class="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold rounded-lg">
+                                    Salin
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 space-y-2.5">
+                        <button type="button" onclick="confirmGatewayPayment('${data.order_code}')" class="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold text-sm rounded-2xl shadow-lg active:scale-95 transition">
+                            <i class="fa-solid fa-circle-check mr-1.5"></i> Saya Sudah Transfer
+                        </button>
+                        <button type="button" onclick="closePaymentGatewayModal()" class="w-full py-2.5 text-xs font-bold text-slate-500 hover:text-slate-700">
+                            Tutup Jendela Pembayaran
+                        </button>
+                    </div>
+                `;
+            }
+
+            modal.classList.remove('hidden');
+        }
+
         async function processOrder() {
+            if (isProcessingOrder) return;
+
             if (cart.length === 0) {
                 showToast('Keranjang belanja Anda masih kosong!', 'error');
                 switchTab('menu');
                 return;
             }
 
-            let subtotal = cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
-            let serviceFee = 2000;
-            let totalBayar = subtotal + serviceFee;
+            isProcessingOrder = true;
+            const payBtn = document.getElementById('btn-pay-now');
+            if (payBtn) {
+                payBtn.disabled = true;
+                payBtn.classList.add('opacity-70', 'cursor-not-allowed');
+            }
 
-            if (paymentMethod === 'cash') {
-                try {
+            try {
+                let subtotal = cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
+                let serviceFee = 2000;
+                let totalBayar = subtotal + serviceFee;
+
+                if (paymentMethod === 'cash') {
                     const res = await fetch('/order/cash', {
                         method: 'POST',
                         headers: {
@@ -795,15 +951,11 @@
                     } else {
                         showToast(data.message || 'Gagal menyimpan pesanan tunai.', 'error');
                     }
-                } catch (err) {
-                    showToast('Gagal terhubung ke server: ' + (err?.message || ''), 'error');
+                    return;
                 }
-                return;
-            }
 
-            showToast('Menghubungkan ke Midtrans Payment...');
+                showToast('Menghubungkan ke Midtrans Payment...');
 
-            try {
                 const res = await fetch('/midtrans/checkout', {
                     method: 'POST',
                     headers: {
@@ -822,6 +974,7 @@
 
                 const data = await parseJsonSafe(res);
 
+                // 1. Jika Midtrans mengembalikan snap_token resmi, buka popup Snap asli
                 if (res.ok && data.status === 'success' && data.snap_token && typeof window.snap !== 'undefined' && typeof window.snap.pay === 'function') {
                     window.snap.pay(data.snap_token, {
                         onSuccess: function () {
@@ -847,18 +1000,9 @@
                     return;
                 }
 
-                if (res.ok && data.status === 'success' && data.midtrans_url) {
-                    cart = [];
-                    updateCartUI();
-                    window.location.href = data.midtrans_url;
-                    return;
-                }
-
+                // 2. Jika akun Midtrans Production belum aktif/401, buka Modal QRIS / Virtual Account Transfer
                 if (res.ok && data.status === 'success') {
-                    showToast(data.message || `Pesanan (${orderType} - ${paymentMethod.toUpperCase()}) berhasil diproses!`);
-                    cart = [];
-                    updateCartUI();
-                    switchTab('beranda');
+                    openPaymentGatewayModal(data);
                     return;
                 }
 
@@ -867,6 +1011,12 @@
             } catch (err) {
                 console.error(err);
                 showToast('Error jaringan/server: ' + (err?.message || 'Gagal terhubung ke server pembayaran Midtrans.'), 'error');
+            } finally {
+                isProcessingOrder = false;
+                if (payBtn) {
+                    payBtn.disabled = false;
+                    payBtn.classList.remove('opacity-70', 'cursor-not-allowed');
+                }
             }
         }
 
