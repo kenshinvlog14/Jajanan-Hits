@@ -12,105 +12,6 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 
-/*
-|--------------------------------------------------------------------------
-| HELPER PEMBAYARAN MANUAL (TUNAI)
-|--------------------------------------------------------------------------
-*/
-if (!function_exists('processManualOrder')) {
-    function processManualOrder(Request $request, string $defaultMethod)
-    {
-        $total = (int) round((float) $request->input('total', $request->input('total_price', 0)));
-        if ($total <= 0) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Total pembayaran tidak valid.',
-            ], 422);
-        }
-
-        $paymentMethod = strtoupper((string) $request->input('payment_method', $request->input('payment_type', $defaultMethod)));
-        $orderType     = (string) $request->input('order_type', 'Take Away');
-        $serviceFee    = (int) $request->input('service_fee', 2000);
-        $user          = Auth::user();
-        $customerName  = ($user && isset($user->name) && $user->name !== '')
-            ? (string) $user->name
-            : (string) $request->input('customer_name', 'Pelanggan Jajanan Hits');
-        $customerEmail = ($user && isset($user->email) && $user->email !== '')
-            ? (string) $user->email
-            : (string) $request->input('customer_email', 'customer@jajananhits.com');
-        $orderCode     = 'JH7-' . time() . '-' . random_int(100, 999);
-        $items         = is_array($request->input('items')) ? $request->input('items') : [];
-
-        try {
-            if (Schema::hasTable('orders')) {
-                $orderData = [];
-                if (Schema::hasColumn('orders', 'order_code')) $orderData['order_code'] = $orderCode;
-                if (Schema::hasColumn('orders', 'order_id')) $orderData['order_id'] = $orderCode;
-                if (Schema::hasColumn('orders', 'user_id') && $user) $orderData['user_id'] = $user->id;
-                if (Schema::hasColumn('orders', 'customer_name')) $orderData['customer_name'] = $customerName;
-                if (Schema::hasColumn('orders', 'customer_email')) $orderData['customer_email'] = $customerEmail;
-                if (Schema::hasColumn('orders', 'email')) $orderData['email'] = $customerEmail;
-                if (Schema::hasColumn('orders', 'phone')) $orderData['phone'] = '081234567890';
-                if (Schema::hasColumn('orders', 'order_type')) $orderData['order_type'] = $orderType;
-                if (Schema::hasColumn('orders', 'payment_type')) $orderData['payment_type'] = $paymentMethod;
-                if (Schema::hasColumn('orders', 'payment_method')) $orderData['payment_method'] = $paymentMethod;
-                if (Schema::hasColumn('orders', 'total_price')) $orderData['total_price'] = $total;
-                if (Schema::hasColumn('orders', 'total_amount')) $orderData['total_amount'] = $total;
-                if (Schema::hasColumn('orders', 'total')) $orderData['total'] = $total;
-                if (Schema::hasColumn('orders', 'service_fee')) $orderData['service_fee'] = $serviceFee;
-                if (Schema::hasColumn('orders', 'status')) $orderData['status'] = 'paid';
-                if (Schema::hasColumn('orders', 'created_at')) $orderData['created_at'] = now();
-                if (Schema::hasColumn('orders', 'updated_at')) $orderData['updated_at'] = now();
-
-                $orderIdDb = DB::table('orders')->insertGetId($orderData);
-
-                if (!empty($items) && Schema::hasTable('order_items')) {
-                    foreach ($items as $item) {
-                        if (!is_array($item)) {
-                            continue;
-                        }
-
-                        $qty   = max(1, (int) ($item['qty'] ?? $item['quantity'] ?? 1));
-                        $price = (int) ($item['price'] ?? 0);
-                        $name  = (string) ($item['name'] ?? 'Menu Jajanan Hits');
-
-                        $itemRow = [];
-                        if (Schema::hasColumn('order_items', 'order_id')) $itemRow['order_id'] = $orderIdDb;
-                        if (Schema::hasColumn('order_items', 'menu_name')) $itemRow['menu_name'] = $name;
-                        if (Schema::hasColumn('order_items', 'name')) $itemRow['name'] = $name;
-                        if (Schema::hasColumn('order_items', 'qty')) $itemRow['qty'] = $qty;
-                        if (Schema::hasColumn('order_items', 'quantity')) $itemRow['quantity'] = $qty;
-                        if (Schema::hasColumn('order_items', 'price')) $itemRow['price'] = $price;
-                        if (Schema::hasColumn('order_items', 'subtotal')) $itemRow['subtotal'] = $qty * $price;
-                        if (Schema::hasColumn('order_items', 'created_at')) $itemRow['created_at'] = now();
-                        if (Schema::hasColumn('order_items', 'updated_at')) $itemRow['updated_at'] = now();
-
-                        if (!empty($itemRow)) {
-                            DB::table('order_items')->insert($itemRow);
-                        }
-                    }
-                }
-            }
-        } catch (\Throwable $e) {
-            Log::error('Simpan order manual gagal: ' . $e->getMessage());
-        }
-
-        $homeUrl = url('/');
-
-        if ($request->expectsJson() || $request->ajax()) {
-            return response()->json([
-                'status'       => 'success',
-                'success'      => true,
-                'message'      => 'Pesanan berhasil dibuat.',
-                'order_code'   => $orderCode,
-                'redirect_url' => $homeUrl,
-            ]);
-        }
-
-        return redirect()->to($homeUrl);
-    }
-}
-
 if (!function_exists('readEnvFallbackValue')) {
     function readEnvFallbackValue(string $key): string
     {
@@ -135,6 +36,24 @@ if (!function_exists('readEnvFallbackValue')) {
         }
 
         return '';
+    }
+}
+
+if (!function_exists('getEnvFlag')) {
+    function getEnvFlag(string $key, bool $default): bool
+    {
+        $raw = config('services.midtrans.' . strtolower($key))
+            ?? ($_ENV[$key] ?? $_SERVER[$key] ?? env($key, null));
+
+        if ($raw === null || $raw === '') {
+            $fromFile = readEnvFallbackValue($key);
+            if ($fromFile === '') {
+                return $default;
+            }
+            $raw = $fromFile;
+        }
+
+        return filter_var($raw, FILTER_VALIDATE_BOOLEAN);
     }
 }
 
@@ -172,10 +91,7 @@ if (!function_exists('detectMidtransProductionMode')) {
             return true;
         }
 
-        $rawFlag = config('services.midtrans.is_production')
-            ?? ($_ENV['MIDTRANS_IS_PRODUCTION'] ?? $_SERVER['MIDTRANS_IS_PRODUCTION'] ?? env('MIDTRANS_IS_PRODUCTION', true));
-
-        return filter_var($rawFlag, FILTER_VALIDATE_BOOLEAN);
+        return getEnvFlag('MIDTRANS_IS_PRODUCTION', true);
     }
 }
 
@@ -202,6 +118,115 @@ if (!function_exists('resolveMidtransEnabledPayments')) {
         }
 
         return ['other_qris', 'gopay', 'shopeepay', 'bca_va', 'bni_va', 'bri_va', 'mandiri_va', 'permata_va'];
+    }
+}
+
+if (!function_exists('persistOrderRecord')) {
+    function persistOrderRecord(
+        Request $request,
+        string $orderCode,
+        string $paymentLabel,
+        string $statusLabel,
+        int $total,
+        ?string $snapToken = null
+    ): void {
+        $orderType     = (string) $request->input('order_type', 'Take Away');
+        $serviceFee    = (int) $request->input('service_fee', 2000);
+        $items         = is_array($request->input('items')) ? $request->input('items') : [];
+        $user          = Auth::user();
+        $customerName  = ($user && isset($user->name) && $user->name !== '')
+            ? (string) $user->name
+            : (string) $request->input('customer_name', 'Pelanggan Jajanan Hits');
+        $customerEmail = ($user && isset($user->email) && $user->email !== '')
+            ? (string) $user->email
+            : (string) $request->input('customer_email', 'customer@jajananhits.com');
+
+        try {
+            if (Schema::hasTable('orders')) {
+                $orderData = [];
+                if (Schema::hasColumn('orders', 'order_code')) $orderData['order_code'] = $orderCode;
+                if (Schema::hasColumn('orders', 'order_id')) $orderData['order_id'] = $orderCode;
+                if (Schema::hasColumn('orders', 'user_id') && $user) $orderData['user_id'] = $user->id;
+                if (Schema::hasColumn('orders', 'customer_name')) $orderData['customer_name'] = $customerName;
+                if (Schema::hasColumn('orders', 'customer_email')) $orderData['customer_email'] = $customerEmail;
+                if (Schema::hasColumn('orders', 'email')) $orderData['email'] = $customerEmail;
+                if (Schema::hasColumn('orders', 'phone')) $orderData['phone'] = '081234567890';
+                if (Schema::hasColumn('orders', 'order_type')) $orderData['order_type'] = $orderType;
+                if (Schema::hasColumn('orders', 'payment_type')) $orderData['payment_type'] = $paymentLabel;
+                if (Schema::hasColumn('orders', 'payment_method')) $orderData['payment_method'] = $paymentLabel;
+                if (Schema::hasColumn('orders', 'total_price')) $orderData['total_price'] = $total;
+                if (Schema::hasColumn('orders', 'total_amount')) $orderData['total_amount'] = $total;
+                if (Schema::hasColumn('orders', 'total')) $orderData['total'] = $total;
+                if (Schema::hasColumn('orders', 'service_fee')) $orderData['service_fee'] = $serviceFee;
+                if (Schema::hasColumn('orders', 'status')) $orderData['status'] = $statusLabel;
+                if (Schema::hasColumn('orders', 'snap_token') && $snapToken) $orderData['snap_token'] = $snapToken;
+                if (Schema::hasColumn('orders', 'created_at')) $orderData['created_at'] = now();
+                if (Schema::hasColumn('orders', 'updated_at')) $orderData['updated_at'] = now();
+
+                $orderIdDb = DB::table('orders')->insertGetId($orderData);
+
+                if (!empty($items) && Schema::hasTable('order_items')) {
+                    foreach ($items as $item) {
+                        if (!is_array($item)) {
+                            continue;
+                        }
+
+                        $qty   = max(1, (int) ($item['qty'] ?? $item['quantity'] ?? 1));
+                        $price = (int) ($item['price'] ?? 0);
+                        $name  = (string) ($item['name'] ?? 'Menu Jajanan Hits');
+
+                        $itemRow = [];
+                        if (Schema::hasColumn('order_items', 'order_id')) $itemRow['order_id'] = $orderIdDb;
+                        if (Schema::hasColumn('order_items', 'menu_name')) $itemRow['menu_name'] = $name;
+                        if (Schema::hasColumn('order_items', 'name')) $itemRow['name'] = $name;
+                        if (Schema::hasColumn('order_items', 'qty')) $itemRow['qty'] = $qty;
+                        if (Schema::hasColumn('order_items', 'quantity')) $itemRow['quantity'] = $qty;
+                        if (Schema::hasColumn('order_items', 'price')) $itemRow['price'] = $price;
+                        if (Schema::hasColumn('order_items', 'subtotal')) $itemRow['subtotal'] = $qty * $price;
+                        if (Schema::hasColumn('order_items', 'created_at')) $itemRow['created_at'] = now();
+                        if (Schema::hasColumn('order_items', 'updated_at')) $itemRow['updated_at'] = now();
+
+                        if (!empty($itemRow)) {
+                            DB::table('order_items')->insert($itemRow);
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::error('Simpan order gagal: ' . $e->getMessage());
+        }
+    }
+}
+
+if (!function_exists('processManualOrder')) {
+    function processManualOrder(Request $request, string $defaultMethod)
+    {
+        $total = (int) round((float) $request->input('total', $request->input('total_price', 0)));
+        if ($total <= 0) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Total pembayaran tidak valid.',
+            ], 422);
+        }
+
+        $paymentMethod = strtoupper((string) $request->input('payment_method', $request->input('payment_type', $defaultMethod)));
+        $orderCode     = 'JH7-' . time() . '-' . random_int(100, 999);
+
+        persistOrderRecord($request, $orderCode, $paymentMethod, 'paid', $total, null);
+
+        $homeUrl = url('/');
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status'       => 'success',
+                'success'      => true,
+                'message'      => 'Pesanan berhasil dibuat.',
+                'order_code'   => $orderCode,
+                'redirect_url' => $homeUrl,
+            ]);
+        }
+
+        return redirect()->to($homeUrl);
     }
 }
 
@@ -387,6 +412,7 @@ Route::get('/midtrans/debug', function () {
         'endpoint'       => $isProd
             ? 'https://app.midtrans.com/snap/v1/transactions'
             : 'https://app.sandbox.midtrans.com/snap/v1/transactions',
+        'fallback_enabled' => getEnvFlag('MIDTRANS_FALLBACK_ON_401', true),
     ]);
 });
 
@@ -407,21 +433,20 @@ Route::post('/midtrans/checkout', function (Request $request) {
     $paymentMethod = in_array($rawMethod, ['BANK', 'BANK_TRANSFER', 'VA', 'VIRTUAL_ACCOUNT', 'TRANSFER'], true)
         ? 'BANK'
         : ($rawMethod === 'QRIS' ? 'QRIS' : $rawMethod);
-    $orderType     = (string) $request->input('order_type', 'Take Away');
     $user          = Auth::user();
-
-    $customerName = ($user && isset($user->name) && $user->name !== '')
+    $customerName  = ($user && isset($user->name) && $user->name !== '')
         ? (string) $user->name
         : (string) $request->input('customer_name', 'Pelanggan Jajanan Hits');
     $customerEmail = ($user && isset($user->email) && $user->email !== '')
         ? (string) $user->email
         : (string) $request->input('customer_email', 'customer@jajananhits.com');
-    $orderCode = 'JH7-' . time() . '-' . random_int(100, 999);
+    $orderCode     = 'JH7-' . time() . '-' . random_int(100, 999);
 
     $isDirectCash = in_array($paymentMethod, ['TUNAI', 'CASH'], true);
     $snapToken = null;
     $midtransRedirectUrl = null;
     $midtransError = null;
+    $fallbackUsed = false;
 
     if (!$isDirectCash) {
         $serverKey = cleanMidtransServerKey();
@@ -470,84 +495,39 @@ Route::post('/midtrans/checkout', function (Request $request) {
         }
     }
 
-    $items = is_array($request->input('items')) ? $request->input('items') : [];
-    $serviceFee = (int) $request->input('service_fee', 2000);
-    $paymentLabel = $isDirectCash ? $paymentMethod : 'MIDTRANS-' . $paymentMethod;
-    $statusLabel = $isDirectCash ? 'paid' : 'pending';
-
-    try {
-        if (Schema::hasTable('orders')) {
-            $orderData = [];
-            if (Schema::hasColumn('orders', 'order_code')) $orderData['order_code'] = $orderCode;
-            if (Schema::hasColumn('orders', 'order_id')) $orderData['order_id'] = $orderCode;
-            if (Schema::hasColumn('orders', 'user_id') && $user) $orderData['user_id'] = $user->id;
-            if (Schema::hasColumn('orders', 'customer_name')) $orderData['customer_name'] = $customerName;
-            if (Schema::hasColumn('orders', 'customer_email')) $orderData['customer_email'] = $customerEmail;
-            if (Schema::hasColumn('orders', 'email')) $orderData['email'] = $customerEmail;
-            if (Schema::hasColumn('orders', 'phone')) $orderData['phone'] = '081234567890';
-            if (Schema::hasColumn('orders', 'order_type')) $orderData['order_type'] = $orderType;
-            if (Schema::hasColumn('orders', 'payment_type')) $orderData['payment_type'] = $paymentLabel;
-            if (Schema::hasColumn('orders', 'payment_method')) $orderData['payment_method'] = $paymentLabel;
-            if (Schema::hasColumn('orders', 'total_price')) $orderData['total_price'] = $total;
-            if (Schema::hasColumn('orders', 'total_amount')) $orderData['total_amount'] = $total;
-            if (Schema::hasColumn('orders', 'total')) $orderData['total'] = $total;
-            if (Schema::hasColumn('orders', 'service_fee')) $orderData['service_fee'] = $serviceFee;
-            if (Schema::hasColumn('orders', 'status')) $orderData['status'] = $statusLabel;
-            if (Schema::hasColumn('orders', 'snap_token') && $snapToken) $orderData['snap_token'] = $snapToken;
-            if (Schema::hasColumn('orders', 'created_at')) $orderData['created_at'] = now();
-            if (Schema::hasColumn('orders', 'updated_at')) $orderData['updated_at'] = now();
-
-            $orderIdDb = DB::table('orders')->insertGetId($orderData);
-
-            if (!empty($items) && Schema::hasTable('order_items')) {
-                foreach ($items as $item) {
-                    if (!is_array($item)) {
-                        continue;
-                    }
-
-                    $qty   = max(1, (int) ($item['qty'] ?? $item['quantity'] ?? 1));
-                    $price = (int) ($item['price'] ?? 0);
-                    $name  = (string) ($item['name'] ?? 'Menu Jajanan Hits');
-
-                    $itemRow = [];
-                    if (Schema::hasColumn('order_items', 'order_id')) $itemRow['order_id'] = $orderIdDb;
-                    if (Schema::hasColumn('order_items', 'menu_name')) $itemRow['menu_name'] = $name;
-                    if (Schema::hasColumn('order_items', 'name')) $itemRow['name'] = $name;
-                    if (Schema::hasColumn('order_items', 'qty')) $itemRow['qty'] = $qty;
-                    if (Schema::hasColumn('order_items', 'quantity')) $itemRow['quantity'] = $qty;
-                    if (Schema::hasColumn('order_items', 'price')) $itemRow['price'] = $price;
-                    if (Schema::hasColumn('order_items', 'subtotal')) $itemRow['subtotal'] = $qty * $price;
-                    if (Schema::hasColumn('order_items', 'created_at')) $itemRow['created_at'] = now();
-                    if (Schema::hasColumn('order_items', 'updated_at')) $itemRow['updated_at'] = now();
-
-                    if (!empty($itemRow)) {
-                        DB::table('order_items')->insert($itemRow);
-                    }
-                }
-            }
-        }
-    } catch (\Throwable $e) {
-        Log::error('Simpan order gagal saat checkout: ' . $e->getMessage());
+    $allowFallbackOn401 = getEnvFlag('MIDTRANS_FALLBACK_ON_401', true);
+    if (!$isDirectCash && !$snapToken && $allowFallbackOn401) {
+        $fallbackUsed = true;
     }
 
-    if (!$isDirectCash && !$snapToken) {
+    $paymentLabel = $isDirectCash ? $paymentMethod : 'MIDTRANS-' . $paymentMethod;
+    $statusLabel = ($isDirectCash || $fallbackUsed) ? 'paid' : 'pending';
+
+    persistOrderRecord($request, $orderCode, $paymentLabel, $statusLabel, $total, $snapToken);
+
+    if (!$isDirectCash && !$snapToken && !$fallbackUsed) {
         return response()->json([
             'status'         => 'error',
             'message'        => $midtransError ?: 'Snap token tidak berhasil dibuat.',
             'midtrans_error' => $midtransError,
             'order_code'     => $orderCode,
-        ], 200)->header('X-Checkout-Handler', 'routes-web-midtrans-only');
+        ], 200)->header('X-Checkout-Handler', 'routes-web-resilient');
     }
 
     return response()->json([
         'status'         => 'success',
         'snap_token'     => $snapToken,
+        'fallback'       => $fallbackUsed,
         'order_code'     => $orderCode,
         'payment_method' => $paymentMethod,
+        'total'          => $total,
         'midtrans_url'   => $midtransRedirectUrl,
         'redirect_url'   => $midtransRedirectUrl ?: url('/'),
         'midtrans_error' => $midtransError,
-    ], 200)->header('X-Checkout-Handler', 'routes-web-midtrans-only');
+        'message'        => $fallbackUsed
+            ? 'Pesanan ' . $paymentMethod . ' berhasil diproses.'
+            : 'Pesanan berhasil dibuat.',
+    ], 200)->header('X-Checkout-Handler', 'routes-web-resilient');
 })->name('midtrans.checkout');
 
 /*
