@@ -126,10 +126,45 @@ if (!function_exists('processManualOrder')) {
     }
 }
 
+if (!function_exists('readEnvFallbackValue')) {
+    function readEnvFallbackValue(string $key): string
+    {
+        $envPath = base_path('.env');
+        if (!is_file($envPath) || !is_readable($envPath)) {
+            return '';
+        }
+
+        $lines = @file($envPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        if (!is_array($lines)) {
+            return '';
+        }
+
+        foreach ($lines as $line) {
+            $trimmed = ltrim($line);
+            if ($trimmed === '' || str_starts_with($trimmed, '#')) {
+                continue;
+            }
+            if (preg_match('/^' . preg_quote($key, '/') . '\s*=\s*(.*)$/', $trimmed, $matches)) {
+                return trim((string) $matches[1], " \t\n\r\0\x0B\"'");
+            }
+        }
+
+        return '';
+    }
+}
+
 if (!function_exists('cleanMidtransServerKey')) {
     function cleanMidtransServerKey(): string
     {
-        $rawKey = (string) (config('services.midtrans.server_key') ?: env('MIDTRANS_SERVER_KEY', ''));
+        $rawKey = (string) (
+            config('services.midtrans.server_key')
+            ?: ($_ENV['MIDTRANS_SERVER_KEY'] ?? $_SERVER['MIDTRANS_SERVER_KEY'] ?? env('MIDTRANS_SERVER_KEY', ''))
+        );
+
+        if ($rawKey === '') {
+            $rawKey = readEnvFallbackValue('MIDTRANS_SERVER_KEY');
+        }
+
         $key = trim($rawKey, " \t\n\r\0\x0B\"'");
         $key = preg_replace('/\s+/', '', $key);
         $key = preg_replace(
@@ -139,6 +174,23 @@ if (!function_exists('cleanMidtransServerKey')) {
         );
 
         return (string) $key;
+    }
+}
+
+if (!function_exists('detectMidtransProductionMode')) {
+    function detectMidtransProductionMode(string $serverKey): bool
+    {
+        if (str_starts_with($serverKey, 'SB-Mid-server-')) {
+            return false;
+        }
+        if (str_starts_with($serverKey, 'Mid-server-')) {
+            return true;
+        }
+
+        $rawFlag = config('services.midtrans.is_production')
+            ?? ($_ENV['MIDTRANS_IS_PRODUCTION'] ?? $_SERVER['MIDTRANS_IS_PRODUCTION'] ?? env('MIDTRANS_IS_PRODUCTION', true));
+
+        return filter_var($rawFlag, FILTER_VALIDATE_BOOLEAN);
     }
 }
 
@@ -308,6 +360,25 @@ Route::post('/logout', function (Request $request) {
 | 3. CHECKOUT MIDTRANS & PEMBAYARAN MANUAL (TUNAI / TRANSFER)
 |--------------------------------------------------------------------------
 */
+Route::get('/midtrans/debug', function () {
+    $serverKey = cleanMidtransServerKey();
+    $isProd = detectMidtransProductionMode($serverKey);
+    $len = strlen($serverKey);
+    $masked = $len > 10
+        ? substr($serverKey, 0, 14) . '...' . substr($serverKey, -4)
+        : ($len > 0 ? '[TERISI PENDEK]' : '[KOSONG]');
+
+    return response()->json([
+        'has_server_key' => $serverKey !== '',
+        'key_length'     => $len,
+        'key_preview'    => $masked,
+        'mode'           => $isProd ? 'Production' : 'Sandbox',
+        'endpoint'       => $isProd
+            ? 'https://app.midtrans.com/snap/v1/transactions'
+            : 'https://app.sandbox.midtrans.com/snap/v1/transactions',
+    ]);
+});
+
 Route::post('/order/cash', function (Request $request) {
     return processManualOrder($request, 'TUNAI');
 })->name('order.cash');
@@ -345,19 +416,9 @@ Route::post('/midtrans/checkout', function (Request $request) {
         $serverKey = cleanMidtransServerKey();
 
         if ($serverKey === '') {
-            $midtransError = 'MIDTRANS_SERVER_KEY belum terpasang di environment Railway.';
+            $midtransError = 'MIDTRANS_SERVER_KEY belum terpasang atau kosong saat dibaca Laravel.';
         } else {
-            if (str_starts_with($serverKey, 'SB-Mid-server-')) {
-                $isProduction = false;
-            } elseif (str_starts_with($serverKey, 'Mid-server-')) {
-                $isProduction = true;
-            } else {
-                $isProduction = filter_var(
-                    config('services.midtrans.is_production', env('MIDTRANS_IS_PRODUCTION', true)),
-                    FILTER_VALIDATE_BOOLEAN
-                );
-            }
-
+            $isProduction = detectMidtransProductionMode($serverKey);
             $snapEndpoint = $isProduction
                 ? 'https://app.midtrans.com/snap/v1/transactions'
                 : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
@@ -489,7 +550,7 @@ Route::post('/midtrans/checkout', function (Request $request) {
             'order_code'     => $orderCode,
             'receipt_url'    => $receiptUrl,
             'redirect_url'   => $receiptUrl,
-        ], 200)->header('X-Checkout-Handler', 'routes-web-v5');
+        ], 200)->header('X-Checkout-Handler', 'routes-web-v6');
     }
 
     return response()->json([
@@ -499,7 +560,7 @@ Route::post('/midtrans/checkout', function (Request $request) {
         'receipt_url'    => $receiptUrl,
         'redirect_url'   => $receiptUrl,
         'midtrans_error' => $midtransError,
-    ], 200)->header('X-Checkout-Handler', 'routes-web-v5');
+    ], 200)->header('X-Checkout-Handler', 'routes-web-v6');
 })->name('midtrans.checkout');
 
 /*
