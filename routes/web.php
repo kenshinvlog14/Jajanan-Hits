@@ -481,6 +481,17 @@ Route::post('/midtrans/checkout', function (Request $request) {
 
     $receiptUrl = url('/struk/' . $orderCode);
 
+    if (!$isDirectManual && !$snapToken) {
+        return response()->json([
+            'status'         => 'error',
+            'message'        => $midtransError ?: 'Snap token tidak berhasil dibuat.',
+            'midtrans_error' => $midtransError,
+            'order_code'     => $orderCode,
+            'receipt_url'    => $receiptUrl,
+            'redirect_url'   => $receiptUrl,
+        ], 200)->header('X-Checkout-Handler', 'routes-web-v5');
+    }
+
     return response()->json([
         'status'         => 'success',
         'snap_token'     => $snapToken,
@@ -488,7 +499,7 @@ Route::post('/midtrans/checkout', function (Request $request) {
         'receipt_url'    => $receiptUrl,
         'redirect_url'   => $receiptUrl,
         'midtrans_error' => $midtransError,
-    ], 200)->header('X-Checkout-Handler', 'routes-web-v4');
+    ], 200)->header('X-Checkout-Handler', 'routes-web-v5');
 })->name('midtrans.checkout');
 
 /*
