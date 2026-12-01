@@ -33,14 +33,18 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
 
-    <!-- Midtrans Snap Production -->
+    <!-- Midtrans Snap -->
     @php
         $midtransClientKey = str_replace(
-            'Mid-client Mid-client-',
-            'Mid-client-',
-            trim((string) (config('services.midtrans.client_key') ?: env('MIDTRANS_CLIENT_KEY', 'Mid-client-egIB3_nEK2kLwfT-')), " \t\n\r\0\x0B\"'")
+            ['Mid-client Mid-client-', 'Mid-client-Mid-client-', 'SB-Mid-client-SB-Mid-client-'],
+            ['Mid-client-', 'Mid-client-', 'SB-Mid-client-'],
+            preg_replace('/\s+/', '', trim((string) (config('services.midtrans.client_key') ?: env('MIDTRANS_CLIENT_KEY', 'Mid-client-egIB3_nEK2kLwfT-')), " \t\n\r\0\x0B\"'"))
         );
-        $midtransIsProd = filter_var(config('services.midtrans.is_production') ?? env('MIDTRANS_IS_PRODUCTION', true), FILTER_VALIDATE_BOOLEAN);
+        $midtransIsProd = str_starts_with($midtransClientKey, 'SB-Mid-client-')
+            ? false
+            : (str_starts_with($midtransClientKey, 'Mid-client-')
+                ? true
+                : filter_var(config('services.midtrans.is_production') ?? env('MIDTRANS_IS_PRODUCTION', true), FILTER_VALIDATE_BOOLEAN));
         $midtransSnapJs = $midtransIsProd ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js';
     @endphp
     <script src="{{ $midtransSnapJs }}" data-client-key="{{ $midtransClientKey }}"></script>
@@ -101,7 +105,7 @@
 
                     {{-- Tautan Khusus Admin ke Halaman Data Traffic Terpisah --}}
                     @auth
-                        @if((auth()->user()->role ?? '') === 'admin')
+                        @if((auth()->user()->role ?? '') === 'admin' || (bool) (auth()->user()->is_admin ?? false))
                             <a href="{{ route('admin.traffic') }}" class="px-4 py-2 rounded-full text-xs font-bold transition-all duration-200 bg-slate-900 text-amber-400 hover:bg-slate-800 shadow-sm">
                                 <i class="fa-solid fa-chart-line mr-1"></i> Admin Traffic
                             </a>
@@ -119,7 +123,7 @@
                             <div class="text-left">
                                 <span class="block text-xs font-bold text-slate-800 leading-tight">{{ auth()->user()->name }}</span>
                                 <span class="block text-[10px] text-amber-600 font-semibold">
-                                    {{ (auth()->user()->role ?? '') === 'admin' ? 'Administrator' : 'Member Aktif' }}
+                                    {{ ((auth()->user()->role ?? '') === 'admin' || (bool) (auth()->user()->is_admin ?? false)) ? 'Administrator' : 'Member Aktif' }}
                                 </span>
                             </div>
                             <form action="{{ route('logout') }}" method="POST" class="inline ml-2" onsubmit="event.stopPropagation();">
@@ -160,7 +164,7 @@
             <button onclick="switchTab('pengaturan'); toggleMobileMenu()" class="w-full text-left px-4 py-3 rounded-xl font-medium text-slate-700 hover:bg-amber-50">Data Diri & Pengaturan</button>
 
             @auth
-                @if((auth()->user()->role ?? '') === 'admin')
+                @if((auth()->user()->role ?? '') === 'admin' || (bool) (auth()->user()->is_admin ?? false))
                     <a href="{{ route('admin.traffic') }}" class="block w-full text-left px-4 py-3 rounded-xl font-bold text-amber-400 bg-slate-900">
                         <i class="fa-solid fa-chart-line mr-2"></i> Dashboard Admin Traffic
                     </a>
@@ -388,22 +392,22 @@
                         <div class="space-y-3 pt-2">
                             <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Metode Pembayaran (Midtrans)</label>
                             <div class="grid grid-cols-3 gap-2">
-                                <button onclick="setPaymentMethod('qris')" id="pay-qris" class="pay-btn p-3 rounded-2xl border-2 border-amber-500 bg-amber-50 text-center flex flex-col items-center gap-1 transition-all">
+                                <button type="button" onclick="setPaymentMethod('qris')" id="pay-qris" class="pay-btn p-3 rounded-2xl border-2 border-amber-500 bg-amber-50 text-center flex flex-col items-center gap-1 transition-all">
                                     <i class="fa-solid fa-qrcode text-lg text-amber-600"></i>
                                     <span class="text-[11px] font-bold">QRIS</span>
                                 </button>
-                                <button onclick="setPaymentMethod('cash')" id="pay-cash" class="pay-btn p-3 rounded-2xl border border-slate-200 text-center flex flex-col items-center gap-1 hover:border-amber-300 transition-all">
+                                <button type="button" onclick="setPaymentMethod('cash')" id="pay-cash" class="pay-btn p-3 rounded-2xl border border-slate-200 text-center flex flex-col items-center gap-1 hover:border-amber-300 transition-all">
                                     <i class="fa-solid fa-money-bill-wave text-lg text-slate-500"></i>
                                     <span class="text-[11px] font-bold text-slate-700">Tunai</span>
                                 </button>
-                                <button onclick="setPaymentMethod('transfer')" id="pay-transfer" class="pay-btn p-3 rounded-2xl border border-slate-200 text-center flex flex-col items-center gap-1 hover:border-amber-300 transition-all">
+                                <button type="button" onclick="setPaymentMethod('transfer')" id="pay-transfer" class="pay-btn p-3 rounded-2xl border border-slate-200 text-center flex flex-col items-center gap-1 hover:border-amber-300 transition-all">
                                     <i class="fa-solid fa-building-columns text-lg text-slate-500"></i>
                                     <span class="text-[11px] font-bold text-slate-700">Transfer</span>
                                 </button>
                             </div>
                         </div>
 
-                        <button onclick="processOrder()" class="w-full py-4 bg-gradient-to-r from-amber-500 to-amber-600 text-white font-bold text-sm rounded-2xl shadow-lg shadow-amber-500/30 hover:shadow-xl active:scale-95 transition-all duration-200">
+                        <button type="button" onclick="processOrder()" class="w-full py-4 bg-gradient-to-r from-amber-500 to-amber-600 text-white font-bold text-sm rounded-2xl shadow-lg shadow-amber-500/30 hover:shadow-xl active:scale-95 transition-all duration-200">
                             Konfirmasi & Bayar Sekarang
                         </button>
                     </div>
@@ -530,7 +534,7 @@
     <!-- ================= MODAL AUTH ================= -->
     <div id="authModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 transition-opacity">
         <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden relative shadow-2xl transform transition-transform scale-100 border border-amber-100">
-            <button onclick="closeModal()" class="absolute top-5 right-5 z-20 w-8 h-8 rounded-full bg-slate-100/80 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-sm transition">
+            <button type="button" onclick="closeModal()" class="absolute top-5 right-5 z-20 w-8 h-8 rounded-full bg-slate-100/80 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-sm transition">
                 <i class="fa-solid fa-xmark"></i>
             </button>
             <div id="modal-content-container"></div>
@@ -575,7 +579,7 @@
                 toast.style.transform = 'translateY(10px)';
                 toast.style.transition = 'all 0.3s ease';
                 setTimeout(() => toast.remove(), 300);
-            }, 3500);
+            }, 4500);
         }
 
         function switchTab(tabId) {
@@ -624,7 +628,7 @@
                     </div>
                     <div class="p-6 pt-0 flex items-center justify-between">
                         <span class="text-amber-600 font-black">Rp ${item.price.toLocaleString('id-ID')}</span>
-                        <button onclick="addToCart(${item.id})" class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white text-xs font-bold rounded-xl shadow-md transition">
+                        <button type="button" onclick="addToCart(${item.id})" class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white text-xs font-bold rounded-xl shadow-md transition">
                             <i class="fa-solid fa-plus mr-1"></i> Tambah
                         </button>
                     </div>
@@ -657,6 +661,7 @@
 
         function addToCart(id) {
             const item = menuItems.find(m => m.id === id);
+            if (!item) return;
             const existing = cart.find(c => c.id === id);
             if (existing) {
                 existing.qty += 1;
@@ -714,9 +719,9 @@
                             </div>
                         </div>
                         <div class="flex items-center gap-3">
-                            <button onclick="updateQty(${item.id}, -1)" class="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-600 font-bold hover:bg-amber-100 active:scale-95 transition">-</button>
+                            <button type="button" onclick="updateQty(${item.id}, -1)" class="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-600 font-bold hover:bg-amber-100 active:scale-95 transition">-</button>
                             <span class="text-sm font-bold text-slate-800">${item.qty}</span>
-                            <button onclick="updateQty(${item.id}, 1)" class="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-600 font-bold hover:bg-amber-100 active:scale-95 transition">+</button>
+                            <button type="button" onclick="updateQty(${item.id}, 1)" class="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-600 font-bold hover:bg-amber-100 active:scale-95 transition">+</button>
                         </div>
                     </div>
                 `).join('');
@@ -747,6 +752,18 @@
             }
         }
 
+        async function parseJsonSafe(res) {
+            const rawText = await res.text();
+            try {
+                return JSON.parse(rawText);
+            } catch (_) {
+                return {
+                    status: 'error',
+                    message: `HTTP ${res.status}: ${rawText.replace(/<[^>]*>/g, ' ').trim().slice(0, 180) || 'Respons server tidak valid'}`
+                };
+            }
+        }
+
         async function processOrder() {
             if (cart.length === 0) {
                 showToast('Keranjang belanja Anda masih kosong!', 'error');
@@ -755,7 +772,8 @@
             }
 
             let subtotal = cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
-            let totalBayar = subtotal + 2000;
+            let serviceFee = 2000;
+            let totalBayar = subtotal + serviceFee;
 
             if (paymentMethod === 'cash') {
                 try {
@@ -768,26 +786,26 @@
                         },
                         body: JSON.stringify({
                             total: totalBayar,
+                            service_fee: serviceFee,
                             order_type: orderType,
                             items: cart
                         })
                     });
-                    const data = await res.json();
+                    const data = await parseJsonSafe(res);
                     if (res.ok && data.status === 'success') {
-                        showToast(`Pesanan (${orderType} - Tunai) berhasil dicatat! Kode: ${data.order_code}`);
+                        showToast(`Pesanan (${orderType} - Tunai) berhasil! Membuka struk...`);
                         cart = [];
                         updateCartUI();
-                        switchTab('beranda');
+                        window.location.href = data.receipt_url || data.redirect_url || `/struk/${encodeURIComponent(data.order_code)}`;
                     } else {
-                        showToast('Gagal menyimpan pesanan tunai.', 'error');
+                        showToast(data.message || 'Gagal menyimpan pesanan tunai.', 'error');
                     }
                 } catch (err) {
-                    showToast('Gagal terhubung ke server.', 'error');
+                    showToast('Gagal terhubung ke server: ' + (err?.message || ''), 'error');
                 }
                 return;
             }
 
-            // Pembayaran QRIS / Transfer via Midtrans Production
             showToast('Menghubungkan ke Midtrans Payment...');
 
             try {
@@ -800,25 +818,29 @@
                     },
                     body: JSON.stringify({
                         total: totalBayar,
+                        service_fee: serviceFee,
                         payment_method: paymentMethod.toUpperCase(),
                         order_type: orderType,
                         items: cart
                     })
                 });
 
-                const data = await res.json();
+                const data = await parseJsonSafe(res);
 
-                if (res.ok && data.status === 'success' && data.snap_token) {
-                    if (typeof window.snap !== 'undefined') {
+                if (res.ok && data.status === 'success') {
+                    if (data.snap_token && typeof window.snap !== 'undefined') {
                         window.snap.pay(data.snap_token, {
-                            onSuccess: function (result) {
-                                showToast(`Pembayaran Midtrans berhasil! Kode: ${data.order_code}`);
+                            onSuccess: function () {
+                                showToast(`Pembayaran berhasil! Membuka struk ${data.order_code}...`);
                                 cart = [];
                                 updateCartUI();
-                                window.location.href = `/?payment_success=${encodeURIComponent(data.order_code)}`;
+                                window.location.href = data.receipt_url || `/struk/${encodeURIComponent(data.order_code)}?transaction_status=settlement`;
                             },
-                            onPending: function (result) {
-                                showToast(`Menunggu pembayaran QRIS selesai. Kode: ${data.order_code}`);
+                            onPending: function () {
+                                showToast(`Menunggu pembayaran selesai. Membuka struk ${data.order_code}...`);
+                                cart = [];
+                                updateCartUI();
+                                window.location.href = data.receipt_url || `/struk/${encodeURIComponent(data.order_code)}`;
                             },
                             onError: function (result) {
                                 console.error('Midtrans Snap Error:', result);
@@ -828,18 +850,26 @@
                                 showToast('Jendela pembayaran Midtrans ditutup.', 'error');
                             }
                         });
-                    } else if (data.redirect_url) {
-                        window.location.href = data.redirect_url;
+                    } else if (data.redirect_url || data.receipt_url) {
+                        if (data.midtrans_error) {
+                            console.warn('Midtrans notice:', data.midtrans_error);
+                            showToast(data.midtrans_error, 'error');
+                        }
+                        cart = [];
+                        updateCartUI();
+                        setTimeout(() => {
+                            window.location.href = data.receipt_url || data.redirect_url;
+                        }, 900);
                     } else {
                         showToast('Script Midtrans Snap belum termuat. Silakan refresh halaman.', 'error');
                     }
                 } else {
                     console.error('Midtrans response:', data);
-                    showToast(data.message || 'Gagal membuat transaksi Midtrans.', 'error');
+                    showToast(data.message || `Gagal membuat transaksi Midtrans (HTTP ${res.status}).`, 'error');
                 }
             } catch (err) {
                 console.error(err);
-                showToast('Gagal terhubung ke server pembayaran Midtrans.', 'error');
+                showToast('Error jaringan/server: ' + (err?.message || 'Gagal terhubung ke server pembayaran Midtrans.'), 'error');
             }
         }
 
@@ -919,7 +949,7 @@
                         <h3 class="text-2xl font-black text-slate-800 mb-1">Masuk ke Akun</h3>
                         <p class="text-xs text-slate-500 mb-6">Silakan masuk untuk melanjutkan pemesanan.</p>
 
-                        <a href="/auth/google" class="w-full py-3 px-4 border border-slate-200 rounded-xl font-bold text-xs text-slate-700 flex items-center justify-center gap-3 hover:bg-slate-50 active:scale-95 transition mb-4 shadow-sm">
+                        <a href="{{ route('google.login') }}" class="w-full py-3 px-4 border border-slate-200 rounded-xl font-bold text-xs text-slate-700 flex items-center justify-center gap-3 hover:bg-slate-50 active:scale-95 transition mb-4 shadow-sm">
                             <i class="fa-brands fa-google text-red-500 text-base"></i> Masuk dengan Akun Google
                         </a>
 
@@ -929,7 +959,7 @@
                             <div class="flex-grow border-t border-slate-200"></div>
                         </div>
 
-                        <form action="{{ route('login') }}" method="POST" class="space-y-4 mt-4">
+                        <form action="{{ route('login.post') }}" method="POST" class="space-y-4 mt-4">
                             <input type="hidden" name="_token" value="${getCsrfToken()}">
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
@@ -967,7 +997,7 @@
                     </div>
 
                     <div class="p-8">
-                        <form action="{{ route('admin.login.submit') }}" method="POST" class="space-y-4">
+                        <form action="{{ route('login.post') }}" method="POST" class="space-y-4">
                             <input type="hidden" name="_token" value="${getCsrfToken()}">
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Email Admin</label>
@@ -1011,7 +1041,7 @@
                         <h3 class="text-2xl font-black text-slate-800 mb-1">Daftar Akun Baru</h3>
                         <p class="text-xs text-slate-500 mb-6">Daftar cepat dengan Google atau buat akun secara langsung.</p>
 
-                        <a href="/auth/google" class="w-full py-3 px-4 border border-slate-200 rounded-xl font-bold text-xs text-slate-700 flex items-center justify-center gap-3 hover:bg-slate-50 active:scale-95 transition mb-4 shadow-sm">
+                        <a href="{{ route('google.login') }}" class="w-full py-3 px-4 border border-slate-200 rounded-xl font-bold text-xs text-slate-700 flex items-center justify-center gap-3 hover:bg-slate-50 active:scale-95 transition mb-4 shadow-sm">
                             <i class="fa-brands fa-google text-red-500 text-base"></i> Daftar dengan Akun Google
                         </a>
 
@@ -1021,7 +1051,7 @@
                             <div class="flex-grow border-t border-slate-200"></div>
                         </div>
 
-                        <form action="{{ route('register.direct') }}" method="POST" class="space-y-4 mt-4">
+                        <form action="{{ route('register') }}" method="POST" class="space-y-4 mt-4">
                             <input type="hidden" name="_token" value="${getCsrfToken()}">
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Lengkap</label>
@@ -1071,7 +1101,7 @@
                 openModal('loginModal');
             @endif
 
-            @if($errors->any())
+            @if(isset($errors) && $errors->any())
                 showToast("{{ $errors->first() }}", 'error');
                 openModal('loginModal');
             @endif
